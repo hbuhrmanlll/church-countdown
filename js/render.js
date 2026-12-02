@@ -2,8 +2,8 @@
 // Used by both the editor preview and the full-screen display, so what you
 // see in the editor is what shows on the screen.
 
-import { FONTS, splitTime, weeklyTarget, animFrames } from './config.js';
-import { SceneRunner, hexToRgb } from './scenes.js';
+import { FONTS, splitTime, weeklyTarget, animFrames } from './config.js?v=1.8.1';
+import { SceneRunner, hexToRgb } from './scenes.js?v=1.8.1';
 
 const el = (tag, cls) => { const e = document.createElement(tag); if (cls) e.className = cls; return e; };
 
