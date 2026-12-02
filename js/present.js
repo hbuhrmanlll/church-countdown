@@ -1,16 +1,16 @@
 // Worship mode control screen: the service plan on the left, the slides in
 // the middle, and what the projector shows on the right.
-import { h, selectRow } from './ui.js?v=1.8.1';
-import { FONTS, PALETTES, ANIMS } from './config.js?v=1.8.1';
-import { sceneGroups, loadDraft } from './editor.js?v=1.8.1';
-import { mediaPicker, chooseFile } from './mediaui.js?v=1.8.1';
-import { mediaUrl, mediaInfo } from './media.js?v=1.8.1';
-import { Stage, Clock, unlockAudio, playChime } from './render.js?v=1.8.1';
-import { sanitize } from './config.js?v=1.8.1';
+import { h, selectRow } from './ui.js?v=1.8.2';
+import { FONTS, PALETTES, ANIMS } from './config.js?v=1.8.2';
+import { sceneGroups, loadDraft } from './editor.js?v=1.8.2';
+import { mediaPicker, chooseFile } from './mediaui.js?v=1.8.2';
+import { mediaUrl, mediaInfo } from './media.js?v=1.8.2';
+import { Stage, Clock, unlockAudio, playChime } from './render.js?v=1.8.2';
+import { sanitize } from './config.js?v=1.8.2';
 import {
   CHANNEL, PLAN_LIMITS, LIB_LIMITS, LiveView, slidesFor, loadPlan, savePlan, cleanPlan, itemId, lookFor,
   library, setLibrary, saveLibrary, songById, songFor, itemTitle, isVideoItem, youtubeId, youtubeStart, songSlides, cleanSong, cleanLibrary, migratePlan, parsePasted,
-} from './live.js?v=1.8.1';
+} from './live.js?v=1.8.2';
 
 const toast = (text, action, onAction) => window.dispatchEvent(new CustomEvent('kairos:toast', { detail: { text, action, onAction } }));
 
@@ -150,7 +150,8 @@ export class Presenter {
       const t = Math.ceil(ms / 1000), dd = Math.floor(t / 86400), hh = Math.floor((t % 86400) / 3600), mm = Math.floor((t % 3600) / 60), ss = t % 60;
       const txt = (dd ? dd + (dd === 1 ? ' day ' : ' days ') : '') + (dd || hh ? hh + ':' + String(mm).padStart(2, '0') : mm) + ':' + String(ss).padStart(2, '0');
       this.cdNote.replaceChildren(h('b', { text: 'Countdown is on screen' }), h('span', { text: cfg.time.mode === 'duration' ? 'Started on the projector' : ms > 0 ? txt + ' left' : 'Time is up' }),
-        h('small', { text: 'Click any slide when you are ready for the words.' }));
+        h('small', { text: 'When service starts, click any slide or pick Service plan above.' }),
+        h('a', { class: 'btn small ghost', href: '#', text: 'Change the countdown or slides' }));
       this.cdNote.hidden = false;
     };
     draw();
@@ -223,7 +224,7 @@ export class Presenter {
         h('a', { class: 'brand', href: '#', 'aria-label': 'Kairos home' },
           h('img', { src: 'assets/icon.svg', alt: '', width: 28, height: 28 }), h('span', { text: 'Kairos' })),
         h('nav', { class: 'mode-switch', 'aria-label': 'Switch between countdown and worship' },
-          h('a', { href: '#' }, 'Countdown'), h('a', { href: '#worship', 'aria-current': 'page' }, 'Worship')),
+          h('a', { href: '#' }, svgIcon('clock'), h('span', { text: 'Countdown' })), h('a', { href: '#worship', 'aria-current': 'page' }, svgIcon('music'), h('span', { text: 'Worship' }))),
         h('div', { class: 'top-actions' },
           h('button', { class: 'btn ghost install-btn', type: 'button', hidden: true, text: 'Install app' }),
 
@@ -242,10 +243,12 @@ export class Presenter {
           )),
         h('section', { class: 'pr-col pr-slides', 'aria-label': 'Slides' }, this.slidesBox),
         h('section', { class: 'pr-col pr-mon', 'aria-label': 'What the projector shows' },
-          h('div', { class: 'row stack screen-pick' }, h('span', { class: 'lab', text: 'Projector shows' }),
-            this.screenSeg = h('div', { class: 'seg full', role: 'radiogroup', 'aria-label': 'What the projector shows' },
-              h('button', { type: 'button', role: 'radio', 'data-v': 'countdown', onclick: () => this.setScreen('countdown') }, 'Countdown'),
-              h('button', { type: 'button', role: 'radio', 'data-v': 'words', onclick: () => this.setScreen('words') }, 'Song words'))),
+          h('div', { class: 'screen-pick' }, h('h2', { class: 'pick-title', text: 'What’s on the projector?' }),
+            this.screenSeg = h('div', { class: 'pick-cards', role: 'radiogroup', 'aria-label': 'What the projector shows' },
+              h('button', { type: 'button', role: 'radio', 'data-v': 'countdown', onclick: () => this.setScreen('countdown') },
+                svgIcon('clock'), h('span', { class: 'pc-txt' }, h('b', { text: 'Countdown' }), h('small', { text: 'Before service, with your slides' })), h('span', { class: 'pc-on', text: 'On screen' })),
+              h('button', { type: 'button', role: 'radio', 'data-v': 'words', onclick: () => this.setScreen('words') },
+                svgIcon('music'), h('span', { class: 'pc-txt' }, h('b', { text: 'Service plan' }), h('small', { text: 'Songs, words, and videos' })), h('span', { class: 'pc-on', text: 'On screen' })))),
           h('div', { class: 'mon' }, h('div', { class: 'mon-head' }, h('b', { class: 'live-dot', text: 'On screen' }), this.liveLabel), h('div', { class: 'mon-wrap' }, liveMon, this.cdNote = h('div', { class: 'cd-note', hidden: true }))),
           h('div', { class: 'mon-ctl' },
             h('button', { class: 'btn', type: 'button', 'aria-label': 'Back one slide', onclick: () => this.step(-1) }, h('span', { text: '◀ Back' })),
@@ -826,16 +829,17 @@ function checkbox(val, set) {
   return c;
 }
 
-function svgIcon() {
+function svgIcon(name = 'screen') {
   const ns = 'http://www.w3.org/2000/svg';
   const s = document.createElementNS(ns, 'svg');
   s.setAttribute('viewBox', '0 0 24 24');
   s.setAttribute('aria-hidden', 'true');
-  const r = document.createElementNS(ns, 'rect');
-  Object.entries({ x: 3, y: 4, width: 18, height: 13, rx: 2 }).forEach(([k, v]) => r.setAttribute(k, v));
-  const p = document.createElementNS(ns, 'path');
-  p.setAttribute('d', 'M8 21h8M12 17v4');
-  s.append(r, p);
+  const paths = {
+    screen: ['M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', 'M8 21h8M12 17v4'],
+    clock: ['M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16z', 'M12 9v4l2.5 2', 'M10 2h4'],
+    music: ['M9 18V5l12-2v13', 'M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', 'M18 19a3 3 0 1 0 0-6 3 3 0 0 0 0 6z'],
+  }[name] || [];
+  for (const d of paths) { const p = document.createElementNS(ns, 'path'); p.setAttribute('d', d); s.append(p); }
   return s;
 }
 
