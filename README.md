@@ -32,6 +32,10 @@ Press **Worship** at the top of the countdown maker.
 3. Press **Open projector screen**. In Chrome or Edge it can open right on your second screen. Otherwise drag the window there. Click it and press **F** for full screen.
 4. Click any slide to show it. Use **Next** and **Back** (or the arrow keys and space bar), **Clear words** (C), and **Black screen** (B).
 
+### Countdown before service
+
+The countdown and announcement slides are made in the countdown maker, and the song words are made in Worship mode. Each opens in its own tab, so you can work on one while the other is on the projector. In Worship mode, **Projector shows: Countdown** puts your countdown and slides on the projector window. Changes you make in the countdown maker show up there right away. Click any slide (or **Song words**) when you're ready for the words.
+
 ### Song credits (CCLI)
 
 Only show songs your church is licensed to use. If your church has a CCLI license, open **Song credits (CCLI)** and type your license number. Each song then shows a small credit line (song name, writers, copyright, CCLI song number, and your license number) on its first or last slide. You still report song use on the CCLI website.

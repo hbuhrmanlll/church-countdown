@@ -533,3 +533,17 @@ textarea.lyrics { min-height: 320px; font: 15px/1.5 var(--ui); resize: vertical;
 }
 .lv-credit.on { opacity: 1; }
 @media (max-width: 1100px) { .sg-grid { grid-template-columns: 1fr; } }
+
+/* ---------- projector: countdown or words (v1.7) */
+.screen-pick { margin-bottom: 12px; }
+.mon-wrap { position: relative; }
+.cd-note { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; padding: 12px;
+  background: rgba(8, 11, 30, .82); border-radius: inherit; }
+.cd-note[hidden] { display: none; }
+.cd-note b { font-size: 15px; }
+.cd-note span { font: 600 28px/1.1 var(--ui); font-variant-numeric: tabular-nums; color: var(--gold); }
+.cd-note small { color: var(--muted); font-size: 12px; }
+.out-countdown { position: absolute; inset: 0; opacity: 0; transition: opacity .6s ease; }
+.out-countdown.on { opacity: 1; }
+.out-countdown[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { .out-countdown { transition: none; } }

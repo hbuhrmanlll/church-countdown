@@ -2,7 +2,9 @@
 // the middle, and what the projector shows on the right.
 import { h, selectRow } from './ui.js';
 import { FONTS, PALETTES, ANIMS } from './config.js';
-import { sceneGroups } from './editor.js';
+import { sceneGroups, loadDraft } from './editor.js';
+import { Stage, Clock, unlockAudio, playChime } from './render.js';
+import { sanitize } from './config.js';
 import {
   CHANNEL, PLAN_LIMITS, LIB_LIMITS, LiveView, slidesFor, loadPlan, savePlan, cleanPlan, itemId, lookFor,
   library, setLibrary, saveLibrary, songById, songFor, itemTitle, songSlides, cleanSong, cleanLibrary, migratePlan, parsePasted,
@@ -19,6 +21,8 @@ export class Presenter {
     if (migratePlan(this.plan)) savePlan(this.plan);
     this.sel = this.plan.items[0]?.id || null;
     this.leftTab = 'plan';
+    // What the projector shows: the countdown (with its announcement slides) or the song words.
+    this.screen = loadDraft() ? 'countdown' : 'words';
     this.libSel = null;
     this.libQuery = '';
     this.editSong = null;
@@ -43,7 +47,7 @@ export class Presenter {
 
   state() {
     const s = this.liveSlide();
-    return { type: 'state', text: s ? s.text : '', credit: (s && s.credit) || '', black: this.black, clear: this.clear, look: lookFor(this.plan, this.item(this.live.itemId)) };
+    return { type: 'state', screen: this.screen, text: s ? s.text : '', credit: (s && s.credit) || '', black: this.black, clear: this.clear, look: lookFor(this.plan, this.item(this.live.itemId)) };
   }
 
   saveLib() {
@@ -68,6 +72,7 @@ export class Presenter {
   goLive(itemId, idx) {
     const n = slidesFor(this.item(itemId)).length;
     if (!n) return;
+    if (this.screen !== 'words') { this.screen = 'words'; this.syncScreen(); }
     this.live = { itemId, idx: Math.max(0, Math.min(n - 1, idx)) };
     this.clear = false;
     this.send();
@@ -89,6 +94,39 @@ export class Presenter {
     this.renderPlan();
     this.renderSlides();
     this.goLive(next.id, d > 0 ? 0 : nn - 1);
+  }
+
+  setScreen(v) {
+    this.screen = v;
+    if (v === 'countdown') this.black = false;
+    this.syncScreen();
+    this.send();
+  }
+
+  syncScreen() {
+    this.screenSeg?.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.v === this.screen)));
+    this.root.classList.toggle('cd-on', this.screen === 'countdown');
+    this.updateNext?.();
+    this.tickCountdown();
+  }
+
+  // Shows "Countdown · 12:34 left" on the monitor while the countdown is on screen.
+  tickCountdown() {
+    clearInterval(this.cdT);
+    if (this.screen !== 'countdown') { this.cdNote.hidden = true; return; }
+    const clock = new Clock();
+    const draw = () => {
+      const cfg = loadDraft() || sanitize({});
+      clock.sync(cfg.time, true);
+      const ms = Math.max(0, clock.remaining(cfg.time));
+      const t = Math.ceil(ms / 1000), dd = Math.floor(t / 86400), hh = Math.floor((t % 86400) / 3600), mm = Math.floor((t % 3600) / 60), ss = t % 60;
+      const txt = (dd ? dd + (dd === 1 ? ' day ' : ' days ') : '') + (dd || hh ? hh + ':' + String(mm).padStart(2, '0') : mm) + ':' + String(ss).padStart(2, '0');
+      this.cdNote.replaceChildren(h('b', { text: 'Countdown is on screen' }), h('span', { text: cfg.time.mode === 'duration' ? 'Started on the projector' : ms > 0 ? txt + ' left' : 'Time is up' }),
+        h('small', { text: 'Click any slide when you are ready for the words.' }));
+      this.cdNote.hidden = false;
+    };
+    draw();
+    this.cdT = setInterval(draw, 1000);
   }
 
   toggleBlack() { this.black = !this.black; this.send(); }
@@ -146,7 +184,7 @@ export class Presenter {
           h('img', { src: 'assets/icon.svg', alt: '', width: 28, height: 28 }), h('span', { text: 'Kairos' }), h('span', { class: 'brand-sub', text: 'Worship' })),
         h('div', { class: 'top-actions' },
           h('button', { class: 'btn ghost install-btn', type: 'button', hidden: true, text: 'Install app' }),
-          h('a', { class: 'btn ghost', href: './', text: 'Countdown maker' }),
+          h('a', { class: 'btn ghost', href: './', target: '_blank', rel: 'noopener', title: 'Opens in a new tab so you can keep working here', text: 'Edit countdown and slides' }),
           h('button', { class: 'btn primary', type: 'button', onclick: () => this.openOutput() }, svgIcon('screen'), h('span', { text: 'Open projector screen' })),
         )),
       h('main', { class: 'pr-work' },
@@ -162,7 +200,11 @@ export class Presenter {
           )),
         h('section', { class: 'pr-col pr-slides', 'aria-label': 'Slides' }, this.slidesBox),
         h('section', { class: 'pr-col pr-mon', 'aria-label': 'What the projector shows' },
-          h('div', { class: 'mon' }, h('div', { class: 'mon-head' }, h('b', { class: 'live-dot', text: 'Live' }), this.liveLabel), liveMon),
+          h('div', { class: 'row stack screen-pick' }, h('span', { class: 'lab', text: 'Projector shows' }),
+            this.screenSeg = h('div', { class: 'seg full', role: 'radiogroup', 'aria-label': 'What the projector shows' },
+              h('button', { type: 'button', role: 'radio', 'data-v': 'countdown', onclick: () => this.setScreen('countdown') }, 'Countdown'),
+              h('button', { type: 'button', role: 'radio', 'data-v': 'words', onclick: () => this.setScreen('words') }, 'Song words'))),
+          h('div', { class: 'mon' }, h('div', { class: 'mon-head' }, h('b', { class: 'live-dot', text: 'On screen' }), this.liveLabel), h('div', { class: 'mon-wrap' }, liveMon, this.cdNote = h('div', { class: 'cd-note', hidden: true }))),
           h('div', { class: 'mon-ctl' },
             h('button', { class: 'btn', type: 'button', 'aria-label': 'Back one slide', onclick: () => this.step(-1) }, h('span', { text: '◀ Back' })),
             h('button', { class: 'btn primary', type: 'button', 'aria-label': 'Next slide', onclick: () => this.step(1) }, h('span', { text: 'Next ▶' })),
@@ -178,6 +220,7 @@ export class Presenter {
     this.nextView.setLook(this.plan.look);
     this.renderLeft();
     this.renderSlides();
+    this.syncScreen();
     this.send();
     this.updateBackupNote();
     window.dispatchEvent(new Event('kairos:install-check'));
@@ -331,7 +374,7 @@ export class Presenter {
       const row = h('div', { class: 'pl-item' + (it.id === this.sel ? ' on' : '') + (isLive ? ' live' : ''), role: 'listitem' },
         h('button', { class: 'pl-main', type: 'button', onclick: () => { this.sel = it.id; this.editing = null; this.renderPlan(); this.renderSlides(); } },
           h('span', { class: 'pl-icon', text: it.type === 'song' ? '♪' : '¶', 'aria-hidden': 'true' }),
-          h('span', { class: 'pl-txt' }, h('b', { text: itemTitle(it) }), h('small', { text: `${n} slide${n === 1 ? '' : 's'}${isLive ? ' · live now' : ''}` }))),
+          h('span', { class: 'pl-txt' }, h('b', { text: itemTitle(it) }), h('small', { text: `${n} slide${n === 1 ? '' : 's'}${isLive ? ' · on screen' : ''}` }))),
         h('span', { class: 'pl-move' },
           h('button', { class: 'btn small ghost icon', type: 'button', title: 'Move up', 'aria-label': 'Move up', disabled: i === 0, onclick: () => this.moveItem(i, -1), text: '↑' }),
           h('button', { class: 'btn small ghost icon', type: 'button', title: 'Move down', 'aria-label': 'Move down', disabled: i === this.plan.items.length - 1, onclick: () => this.moveItem(i, 1), text: '↓' })));
@@ -605,7 +648,7 @@ export class Presenter {
     this.nextView.show({ text: next ? next.text : '', credit: next ? next.credit : '' });
     this.nextLabel.textContent = next ? (note ? 'Starts ' + note : next.label || '') : 'End of plan';
     const it = this.item(this.live.itemId);
-    this.liveLabel.textContent = this.black ? 'Black screen is on' : this.clear ? 'Words are cleared' : it ? `${itemTitle(it)} · ${this.live.idx + 1} of ${slides.length}` : 'Nothing showing yet';
+    this.liveLabel.textContent = this.screen === 'countdown' ? 'Countdown' : this.black ? 'Black screen is on' : this.clear ? 'Words are cleared' : it ? `${itemTitle(it)} · ${this.live.idx + 1} of ${slides.length}` : 'Nothing showing yet';
   }
 
   updateButtons() {
@@ -696,12 +739,20 @@ export class Projector {
     root.append(stage, hint);
     this.hint = hint;
     this.view = new LiveView(stage, { animate: true });
+    // The countdown layer: same design as the countdown maker, updated live when it changes there.
+    this.cdBox = h('div', { class: 'out-countdown', hidden: true });
+    root.insertBefore(this.cdBox, hint);
+    this.screen = 'words';
+    window.addEventListener('storage', (e) => { if (e.key === 'kairos.draft.v1' && this.screen === 'countdown') this.loadCountdown(); });
+    root.addEventListener('pointerdown', () => unlockAudio());
     this.view.setLook(cleanPlan({}).look);
     this.chan = 'BroadcastChannel' in window ? new BroadcastChannel(CHANNEL) : null;
     if (this.chan) {
       this.chan.onmessage = (e) => {
         const d = e.data;
         if (!d || d.type !== 'state') return;
+        this.setScreen(d.screen === 'countdown' ? 'countdown' : 'words');
+        if (this.screen === 'countdown') return;
         const look = cleanPlan({ look: d.look }).look;
         const key = JSON.stringify(look);
         if (key !== this.lookKey) { this.lookKey = key; this.view.setLook(look); }
@@ -722,5 +773,37 @@ export class Projector {
     root.onpointermove = poke;
     poke();
     if ('wakeLock' in navigator) navigator.wakeLock.request('screen').catch(() => {});
+  }
+
+  setScreen(v) {
+    if (v === this.screen) return;
+    this.screen = v;
+    const cd = v === 'countdown';
+    if (cd) {
+      this.view.show({ text: '', credit: '', black: false, clear: true });
+      this.loadCountdown();
+      this.cdBox.hidden = false;
+      requestAnimationFrame(() => this.cdBox.classList.add('on'));
+    } else {
+      this.cdBox.classList.remove('on');
+      document.documentElement.classList.remove('see-through');
+      setTimeout(() => { if (this.screen !== 'countdown') { this.cdBox.hidden = true; this.cdStage?.stop(); clearInterval(this.cdLoop); } }, 600);
+    }
+  }
+
+  loadCountdown() {
+    const cfg = loadDraft() || sanitize({});
+    if (!this.cdStage) {
+      this.cdClock = new Clock();
+      this.cdStage = new Stage(this.cdBox);
+    }
+    this.cdStage.onEnd = () => { if (cfg.end.chime) playChime(cfg.end.volume / 100); };
+    this.cdStage.setConfig(cfg);
+    this.cdStage.start();
+    this.cdClock.sync(cfg.time, true);
+    document.documentElement.classList.toggle('see-through', !!cfg.bg.clear);
+    clearInterval(this.cdLoop);
+    this.cdLoop = setInterval(() => this.cdStage.update(this.cdClock.remaining(cfg.time)), 100);
+    this.cdStage.update(this.cdClock.remaining(cfg.time), true);
   }
 }

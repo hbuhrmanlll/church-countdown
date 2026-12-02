@@ -239,6 +239,7 @@ async function route() {
     splash();
     const draft = cfg ? null : loadDraft();
     editor = new Editor(cfg || draft || TEMPLATES[0].build());
+    editor.saveDraft(); // so the projector window in Worship mode can show this countdown
     if (!cfg && !draft) editor.startWizard();
     if (cfg) toast('Opened a copy you can edit.');
   } else {
