@@ -21,6 +21,16 @@ A free, animated countdown timer for churches. Pick a time, add your own words a
 - **The link is the save file.** All settings ride inside the link (after the `#`), so nothing is stored on a server and no account is needed.
 - Made for projectors: text scales to any screen size, the screen stays awake, and the mouse hides itself.
 
+## Worship mode (song words and messages)
+
+Press **Worship** at the top of the countdown maker.
+
+1. Add songs and words to your **Service plan**. Paste the words, and leave a blank line between verses. Each blank line starts a new slide. A line like `Chorus` or `Verse 2` above a part labels it.
+2. Press **Open projector screen**. In Chrome or Edge it can open right on your second screen. Otherwise drag the window there. Click it and press **F** for full screen.
+3. Click any slide to show it. Use **Next** and **Back** (or the arrow keys and space bar), **Clear words** (C), and **Black screen** (B).
+
+Your plan is saved in this browser on this computer. Use **Save backup file** to keep a copy or move it to another computer. Only show songs your church is licensed to use (for example, through CCLI).
+
 ## Keyboard (on the big screen)
 
 | Key | Does |

@@ -184,8 +184,31 @@ class Display {
 }
 
 // ---------------------------------------------------------------- routing
+let presenter = null;
+let projector = null;
+
 async function route() {
   const hash = location.hash.slice(1);
+  // Worship mode: the control screen and the projector window.
+  if (hash === 'worship' || hash === 'output') {
+    const { Presenter, Projector } = await import('./present.js');
+    if (display) { display.destroy(); display = null; $('display').hidden = true; }
+    if (editor) { $('editor').hidden = true; editor.stage.stop(); }
+    $('errorView').hidden = true;
+    if (hash === 'output') {
+      $('present').hidden = true;
+      $('output').hidden = false;
+      if (!projector) projector = new Projector($('output'));
+    } else {
+      $('output').hidden = true;
+      document.title = 'Kairos Worship';
+      if (!presenter) presenter = new Presenter($('present'));
+      presenter.show();
+    }
+    return;
+  }
+  if (presenter) presenter.hide();
+  $('output').hidden = true;
   const m = /^(show|edit)=(.+)$/.exec(hash);
   $('errorView').hidden = true;
 
