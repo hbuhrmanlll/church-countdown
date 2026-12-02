@@ -2,6 +2,8 @@
 // outside art. Each scene gets the palette (base + 3 colors), a speed, and an
 // "amount" (0-100) that sets how busy or bright it is.
 
+import { bgElement } from './media.js';
+
 const TAU = Math.PI * 2;
 
 export function hexToRgb(hex) {
@@ -935,6 +937,149 @@ scenes.clouds = {
 };
 
 // ---------------------------------------------------------------- runner
+// ---------------------------------------------------------------- still backgrounds
+scenes.solid = {
+  scale: 0.25, still: true, init() {},
+  draw(ctx, w, h, t, s) { baseFill(ctx, w, h, s.p, 0); },
+};
+
+scenes.gradient = {
+  scale: 0.25, still: true, init() {},
+  draw(ctx, w, h, t, s) {
+    const g = ctx.createLinearGradient(0, 0, w, h);
+    g.addColorStop(0, rgba(mix(s.p.base, s.p.c1, 0.35 + s.amt * 0.5), 1));
+    g.addColorStop(0.55, rgba(s.p.base, 1));
+    g.addColorStop(1, rgba(mix(s.p.base, s.p.c3, 0.3 + s.amt * 0.5), 1));
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+  },
+};
+
+scenes.spotlight = {
+  scale: 0.25, still: true, init() {},
+  draw(ctx, w, h, t, s) {
+    baseFill(ctx, w, h, s.p, 0);
+    const g = ctx.createRadialGradient(w * 0.5, -h * 0.15, 0, w * 0.5, -h * 0.15, h * 1.25);
+    g.addColorStop(0, rgba(mix(s.p.c2, [255, 255, 255], 0.3), 0.35 + s.amt * 0.45));
+    g.addColorStop(0.45, rgba(s.p.c1, 0.12 + s.amt * 0.2));
+    g.addColorStop(1, rgba(s.p.base, 0));
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+  },
+};
+
+scenes.corners = {
+  scale: 0.25, still: true, init() {},
+  draw(ctx, w, h, t, s) {
+    baseFill(ctx, w, h, s.p, 0);
+    const m = Math.max(w, h);
+    for (const [x, y, c] of [[0, 0, s.p.c1], [w, h, s.p.c3], [w, 0, s.p.c2]]) {
+      const g = ctx.createRadialGradient(x, y, 0, x, y, m * 0.75);
+      g.addColorStop(0, rgba(c, (c === s.p.c2 ? 0.12 : 0.3) + s.amt * 0.3));
+      g.addColorStop(1, rgba(c, 0));
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+    }
+  },
+};
+
+// ---------------------------------------------------------------- more moving backgrounds
+scenes.bokeh = {
+  scale: 0.35,
+  init(s) {
+    const r = rng(21);
+    const cols = [s.p.c1, s.p.c2, s.p.c3];
+    s.dots = Array.from({ length: 34 }, (_, i) => ({
+      x: r(), y: r(), rad: 0.03 + r() * 0.09, vx: (r() - 0.5) * 0.01, vy: -0.004 - r() * 0.012,
+      ph: r() * TAU, c: cols[i % 3],
+    }));
+    s.spr = cols.map((c) => sprite(c, 96, 0.55));
+  },
+  draw(ctx, w, h, t, s, dt) {
+    baseFill(ctx, w, h, s.p, 0.25);
+    ctx.globalCompositeOperation = 'lighter';
+    const m = Math.min(w, h);
+    const n = Math.round(10 + s.amt * 24);
+    for (let i = 0; i < n; i++) {
+      const d = s.dots[i];
+      d.x += d.vx * dt; d.y += d.vy * dt;
+      if (d.y < -0.15) { d.y = 1.15; d.x = Math.random(); }
+      if (d.x < -0.15) d.x = 1.15; else if (d.x > 1.15) d.x = -0.15;
+      const size = d.rad * m * 2 * (0.9 + 0.1 * Math.sin(t * 0.7 + d.ph));
+      ctx.globalAlpha = 0.18 + 0.2 * (0.5 + 0.5 * Math.sin(t * 0.5 + d.ph));
+      ctx.drawImage(s.spr[i % 3], d.x * w - size / 2, d.y * h - size / 2, size, size);
+    }
+    ctx.globalAlpha = 1;
+  },
+};
+
+scenes.waves = {
+  scale: 0.35,
+  init() {},
+  draw(ctx, w, h, t, s) {
+    baseFill(ctx, w, h, s.p, 0.2);
+    const layers = [[s.p.c3, 0.5, 0.06, 0.7], [s.p.c1, 0.62, 0.05, 1], [s.p.c2, 0.74, 0.04, 1.3]];
+    for (const [c, yb, amp, sp] of layers) {
+      ctx.beginPath();
+      ctx.moveTo(0, h);
+      for (let x = 0; x <= w; x += Math.max(4, w / 90)) {
+        const u = x / w;
+        const y = h * (yb + amp * (0.6 + s.amt * 0.6) * Math.sin(u * TAU * 1.2 + t * 0.35 * sp) + amp * 0.4 * Math.sin(u * TAU * 2.7 - t * 0.22 * sp));
+        ctx.lineTo(x, y);
+      }
+      ctx.lineTo(w, h);
+      ctx.closePath();
+      const g = ctx.createLinearGradient(0, h * (yb - 0.1), 0, h);
+      g.addColorStop(0, rgba(c, 0.3 + s.amt * 0.25));
+      g.addColorStop(1, rgba(c, 0.02));
+      ctx.fillStyle = g;
+      ctx.fill();
+    }
+  },
+};
+
+scenes.drift = {
+  scale: 0.2,
+  init() {},
+  draw(ctx, w, h, t, s) {
+    const a = t * 0.08;
+    const x0 = w * (0.5 + 0.5 * Math.cos(a)), y0 = h * (0.5 + 0.5 * Math.sin(a));
+    const g = ctx.createLinearGradient(x0, y0, w - x0, h - y0);
+    const k = 0.35 + s.amt * 0.45;
+    g.addColorStop(0, rgba(mix(s.p.base, s.p.c1, k), 1));
+    g.addColorStop(0.5, rgba(mix(s.p.base, s.p.c3, k * 0.6), 1));
+    g.addColorStop(1, rgba(mix(s.p.base, s.p.c2, k * 0.8), 1));
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+  },
+};
+
+// Your own picture or video, filling the screen (cropped to fit, never stretched).
+scenes.photo = {
+  scale: 1,
+  init(s) { s.drawn = ''; },
+  draw(ctx, w, h, t, s) {
+    const m = s.media ? bgElement(s.media) : null;
+    if (m && s.redraw && !m.waiters.has(s.redraw)) m.waiters.add(s.redraw);
+    if (!m || !m.ready || !m.el) {
+      if (s.drawn !== 'empty' + w + 'x' + h) { baseFill(ctx, w, h, s.p, 0.25); s.drawn = 'empty' + w + 'x' + h; }
+      return;
+    }
+    const key = s.media + w + 'x' + h;
+    if (m.kind === 'image' && s.drawn === key) return; // a picture only needs drawing once
+    const el = m.el;
+    const iw = el.videoWidth || el.naturalWidth || w, ih = el.videoHeight || el.naturalHeight || h;
+    const k = Math.max(w / iw, h / ih);
+    const dw = iw * k, dh = ih * k;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    try { ctx.drawImage(el, (w - dw) / 2, (h - dh) / 2, dw, dh); s.drawn = key; } catch { /* not ready yet */ }
+    if (m.kind === 'video' && el.paused) el.play().catch(() => {});
+  },
+};
+
 const MAX_PIXELS = 1920 * 1080;
 
 export class SceneRunner {
@@ -955,13 +1100,14 @@ export class SceneRunner {
   set(bg) {
     const key = JSON.stringify(bg);
     if (key === this.key) return;
-    const sceneChanged = !this.bg || this.bg.scene !== bg.scene || this.bg.amount !== bg.amount ||
+    const sceneChanged = !this.bg || this.bg.scene !== bg.scene || this.bg.amount !== bg.amount || this.bg.media !== bg.media ||
       ['base', 'c1', 'c2', 'c3'].some((k) => this.bg[k] !== bg[k]);
     this.key = key;
     this.bg = { ...bg };
     this.scene = scenes[bg.scene] || scenes.none;
     if (sceneChanged) {
-      this.state = { p: { base: hexToRgb(bg.base), c1: hexToRgb(bg.c1), c2: hexToRgb(bg.c2), c3: hexToRgb(bg.c3) }, amt: bg.amount / 100, urg: this.urg || 0 };
+      this.state = { p: { base: hexToRgb(bg.base), c1: hexToRgb(bg.c1), c2: hexToRgb(bg.c2), c3: hexToRgb(bg.c3) }, amt: bg.amount / 100, urg: this.urg || 0, media: bg.media || '' };
+      this.state.redraw = () => this.drawOnce();
       this.scene.init(this.state);
       this.resize(true);
     }
@@ -1025,7 +1171,8 @@ export class SceneRunner {
 export function renderStill(canvas, bg, t = 6) {
   const scene = scenes[bg.scene] || scenes.none;
   const ctx = canvas.getContext('2d', { alpha: false });
-  const state = { p: { base: hexToRgb(bg.base), c1: hexToRgb(bg.c1), c2: hexToRgb(bg.c2), c3: hexToRgb(bg.c3) }, amt: bg.amount / 100, urg: 0 };
+  const state = { p: { base: hexToRgb(bg.base), c1: hexToRgb(bg.c1), c2: hexToRgb(bg.c2), c3: hexToRgb(bg.c3) }, amt: bg.amount / 100, urg: 0, media: bg.media || '' };
+  state.redraw = () => renderStill(canvas, bg, t);
   scene.init(state);
   // run a few steps so moving scenes settle into a natural look
   for (let i = 0; i < 4; i++) scene.draw(ctx, canvas.width, canvas.height, t + i * 0.2, state, i ? 0.2 : 0);

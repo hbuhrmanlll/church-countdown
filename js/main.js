@@ -75,6 +75,7 @@ class Display {
   constructor(cfg) {
     this.cfg = cfg;
     this.root = $('display');
+    document.documentElement.classList.toggle('see-through', !!cfg.bg.clear);
     this.clock = new Clock();
     this.stage = new Stage($('showStage'));
     this.stage.onEnd = () => { if (cfg.end.chime) playChime(cfg.end.volume / 100); };
@@ -176,14 +177,38 @@ class Display {
     document.removeEventListener('keydown', this.keys);
     document.removeEventListener('visibilitychange', this.onVis);
     try { this.lock?.release(); } catch { /* ignore */ }
+    document.documentElement.classList.remove('see-through');
     $('showStage').replaceChildren();
     $('showStage').className = '';
   }
 }
 
 // ---------------------------------------------------------------- routing
+let presenter = null;
+let projector = null;
+
 async function route() {
   const hash = location.hash.slice(1);
+  // Worship mode: the control screen and the projector window.
+  if (hash === 'worship' || hash === 'output') {
+    const { Presenter, Projector } = await import('./present.js');
+    if (display) { display.destroy(); display = null; $('display').hidden = true; }
+    if (editor) { $('editor').hidden = true; editor.stage.stop(); }
+    $('errorView').hidden = true;
+    if (hash === 'output') {
+      $('present').hidden = true;
+      $('output').hidden = false;
+      if (!projector) projector = new Projector($('output'));
+    } else {
+      $('output').hidden = true;
+      document.title = 'Kairos Worship';
+      if (!presenter) presenter = new Presenter($('present'));
+      presenter.show();
+    }
+    return;
+  }
+  if (presenter) presenter.hide();
+  $('output').hidden = true;
   const m = /^(show|edit)=(.+)$/.exec(hash);
   $('errorView').hidden = true;
 
@@ -214,6 +239,7 @@ async function route() {
     splash();
     const draft = cfg ? null : loadDraft();
     editor = new Editor(cfg || draft || TEMPLATES[0].build());
+    editor.saveDraft(); // so the projector window in Worship mode can show this countdown
     if (!cfg && !draft) editor.startWizard();
     if (cfg) toast('Opened a copy you can edit.');
   } else {
@@ -231,6 +257,30 @@ function showError(err) {
 }
 
 setupAbout();
+// Save the app on this device so it still opens if the internet drops.
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
+// "Install app": puts Kairos on this computer with its own icon and window (Chrome and Edge).
+let installEvt = null;
+const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+const syncInstall = () => document.querySelectorAll('.install-btn').forEach((b) => {
+  b.hidden = !installEvt || installed();
+  if (!b.dataset.wired) {
+    b.dataset.wired = '1';
+    b.title = 'Put Kairos on this computer like a regular app. It opens in its own window and works without internet.';
+    b.addEventListener('click', async () => {
+      if (!installEvt) return;
+      installEvt.prompt();
+      await installEvt.userChoice.catch(() => null);
+      installEvt = null;
+      syncInstall();
+    });
+  }
+});
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; syncInstall(); });
+window.addEventListener('appinstalled', () => { installEvt = null; syncInstall(); });
+window.addEventListener('kairos:install-check', syncInstall);
 window.addEventListener('hashchange', route);
 // Wait for fonts so digit widths measure right, but never block more than a moment.
 const fontsLoaded = document.fonts ? Promise.all([...document.fonts].map((f) => f.load().catch(() => null))) : Promise.resolve();

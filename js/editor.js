@@ -1,11 +1,13 @@
 // The editor: preview on the left, settings on the right.
 import {
   FONTS, SCENE_LIST, PALETTES, LIMITS, WEEKDAYS, APP_VERSION,
-  defaultText, sanitize, encodeConfig, localTimeZone, weeklyTarget,
+  defaultText, sanitize, encodeConfig, localTimeZone, weeklyTarget, ANIMS,
 } from './config.js';
 import { Stage, Clock, unlockAudio, playChime } from './render.js';
 import { renderStill, hexToRgb } from './scenes.js';
+import { mediaPicker } from './mediaui.js';
 import { TEMPLATES } from './templates.js';
+import qrcode from './vendor/qrcode.js';
 import { h, group, rangeRow, colorRow, selectRow, seg, segRow, switchRow, textRow, row, contrast } from './ui.js';
 
 const DRAFT_KEY = 'kairos.draft.v1';
@@ -16,6 +18,14 @@ const fontOptions = [
   { group: 'Tall and bold', items: ['oswald', 'bebas'].map((k) => ({ value: k, label: FONTS[k].name })) },
   { group: 'Classic', items: ['fraunces', 'playfair', 'cormorant', 'dmserif'].map((k) => ({ value: k, label: FONTS[k].name })) },
   { group: 'Handwritten', items: [{ value: 'greatvibes', label: FONTS.greatvibes.name }] },
+];
+// Backgrounds grouped the same way as the Background tab.
+export const sceneGroups = (extra = []) => [
+  ...extra,
+  { group: 'Your own', items: [{ value: 'photo', label: 'My picture or video' }] },
+  { group: 'Still (no motion)', items: SCENE_LIST.filter((x) => x.feel === 'Still').map((x) => ({ value: x.id, label: x.name })) },
+  { group: 'Calm and classic', items: SCENE_LIST.filter((x) => !['Still', 'Epic', 'Yours'].includes(x.feel)).map((x) => ({ value: x.id, label: x.name })) },
+  { group: 'Epic', items: SCENE_LIST.filter((x) => x.feel === 'Epic').map((x) => ({ value: x.id, label: x.name })) },
 ];
 const weightName = { 300: 'Light', 400: 'Regular', 500: 'Medium', 600: 'Semibold', 700: 'Bold', 800: 'Extra bold', 900: 'Black' };
 const weightOptions = (font) => FONTS[font].weights.map((w) => ({ value: String(w), label: weightName[w] || String(w) }));
@@ -138,6 +148,7 @@ export class Editor {
     if (final) this.pushHistory();
     this.saveDraft();
     if (rerender) this.renderPane();
+    if (this.tab === 'slides') this.syncSlidePreview();
   }
 
   pushHistory() {
@@ -159,6 +170,7 @@ export class Editor {
     this.clock.sync(this.cfg.time, false);
     this.saveDraft();
     this.renderPane();
+    this.syncSlidePreview();
     this.markSelection();
     this.updatePreviewBar();
     this.updateUndo();
@@ -255,8 +267,26 @@ export class Editor {
     if (name === 'words' && this.sel === 'timer' && this.cfg.texts.length) { this.sel = this.cfg.texts[0].id; this.markSelection(); }
     document.querySelectorAll('.tabs [role="tab"]').forEach((b) => b.setAttribute('aria-selected', String(b.id === 'tab-' + name)));
     document.querySelectorAll('.pane').forEach((p) => { p.hidden = p.id !== 'pane-' + name; });
+    this.syncSlidePreview();
     this.renderPane();
     document.querySelector('.panes').scrollTop = 0;
+  }
+
+  // While the Slides tab is open, the preview shows the slide being edited.
+  syncSlidePreview() {
+    const sl = this.cfg.slides;
+    const on = this.tab === 'slides' && sl.on && sl.list.length > 0;
+    this.slideSel = Math.min(this.slideSel || 0, Math.max(0, sl.list.length - 1));
+    this.stage.slidePreview = on ? this.slideSel : null;
+    // On Words and Numbers, show the countdown screen you are changing.
+    this.stage.slidesOff = this.tab === 'words' || this.tab === 'timer';
+    if (on && this.stage.force) {
+      this.stage.force = null;
+      this.phase = 'live';
+      document.querySelectorAll('#phaseSeg button').forEach((x) => x.setAttribute('aria-checked', String(x.dataset.v === 'live')));
+    }
+    this.stage.annIdx = -1;
+    this.stage.update(this.left(), true);
   }
 
   selObj() { return this.sel === 'timer' ? this.cfg.timer : this.cfg.texts.find((t) => t.id === this.sel) || this.cfg.timer; }
@@ -374,7 +404,7 @@ export class Editor {
   renderPane() {
     const pane = $('pane-' + this.tab);
     pane.textContent = '';
-    const fn = { start: this.paneStart, time: this.paneTime, words: this.paneWords, timer: this.paneTimer, bg: this.paneBg, share: this.paneShare }[this.tab];
+    const fn = { start: this.paneStart, time: this.paneTime, words: this.paneWords, slides: this.paneSlides, timer: this.paneTimer, bg: this.paneBg, share: this.paneShare }[this.tab];
     fn.call(this, pane);
   }
 
@@ -407,6 +437,8 @@ export class Editor {
         h('span', { class: 'meta' }, h('b', { text: tpl.name })));
       card.onclick = () => {
         const prev = this.cfg;
+        // Keep the announcement slides you already made.
+        pv.slides = JSON.parse(JSON.stringify(prev.slides));
         this.cfg = pv;
         this.sel = 'timer';
         this.clock.reset();
@@ -578,6 +610,178 @@ export class Editor {
     this.flashHintUndo(`Removed “${(t?.text || '').slice(0, 30)}”.`, sanitize(prev));
   }
 
+  paneSlides(pane) {
+    const sl = this.cfg.slides;
+    pane.append(group('Announcement slides', 'Your announcements take turns on the screen with a small timer. In the last few minutes, the screen switches to your normal countdown.',
+      switchRow('Show announcement slides', { get: () => sl.on, set: (v) => { sl.on = v; this.commit(true, true); } }),
+    ));
+    if (!sl.on) {
+      pane.append(h('p', { class: 'hint', text: 'Turn this on to add announcements, like events, welcome words, or giving info.' }));
+      return;
+    }
+
+    const list = h('div', { class: 'slide-list' });
+    const cur = Math.min(this.slideSel || 0, sl.list.length - 1);
+    const pick = (i) => {
+      this.slideSel = i; this.renderPane(); this.syncSlidePreview(); this.replaySlide();
+      setTimeout(() => { document.querySelector('.slide-item.on')?.scrollIntoView({ block: 'nearest' }); document.getElementById('slT')?.focus({ preventScroll: true }); }, 30);
+    };
+    sl.list.forEach((s, i) => {
+      if (i !== cur) {
+        // Closed slides are one tidy line. Click to open one.
+        list.append(h('button', { class: 'slide-row', type: 'button', 'aria-label': `Edit slide ${i + 1}: ${s.title || 'no big words'}`, onclick: () => pick(i) },
+          h('span', { class: 'slide-num', text: String(i + 1) }),
+          h('span', { class: 'slide-txt' }, h('b', { text: s.title || '(no big words)' }), s.body ? h('small', { text: s.body }) : null)));
+        return;
+      }
+      const title = h('input', { class: 'input', id: 'slT', type: 'text', maxlength: LIMITS.maxSlideTitle, placeholder: 'Big words (like Youth Night)' });
+      title.value = s.title;
+      const body = h('textarea', { class: 'input', id: 'slB', rows: 3, maxlength: LIMITS.maxSlideBody, placeholder: 'Details (like Friday at 7 PM in the youth room)' });
+      body.value = s.body;
+      for (const [input, key] of [[title, 'title'], [body, 'body']]) {
+        input.addEventListener('input', () => { s[key] = input.value; this.commit(false); });
+        input.addEventListener('change', () => { s[key] = input.value; this.commit(true); });
+      }
+      const move = (d) => {
+        const j = i + d;
+        if (j < 0 || j >= sl.list.length) return;
+        [sl.list[i], sl.list[j]] = [sl.list[j], sl.list[i]];
+        this.slideSel = j;
+        this.commit(true, true);
+      };
+      const remove = () => {
+        const prev = sanitize(JSON.parse(JSON.stringify(this.cfg)));
+        sl.list.splice(i, 1);
+        this.slideSel = Math.max(0, i - 1);
+        this.commit(true, true);
+        this.flashHintUndo(`Removed slide ${i + 1}.`, prev);
+      };
+      list.append(h('div', { class: 'slide-item on' },
+        h('div', { class: 'slide-head' },
+          h('span', { class: 'slide-num', text: String(i + 1) }),
+          h('b', { text: 'Editing slide ' + (i + 1) }),
+          h('span', { class: 'spacer' }),
+          h('button', { class: 'btn small ghost icon', type: 'button', 'aria-label': 'Move this slide up', title: 'Move up', disabled: i === 0, onclick: () => move(-1), text: '↑' }),
+          h('button', { class: 'btn small ghost icon', type: 'button', 'aria-label': 'Move this slide down', title: 'Move down', disabled: i === sl.list.length - 1, onclick: () => move(1), text: '↓' }),
+          h('button', { class: 'btn small ghost danger', type: 'button', text: 'Remove', onclick: remove }),
+        ),
+        h('label', { for: 'slT', class: 'mini-lab', text: 'Big words' }), title,
+        h('label', { for: 'slB', class: 'mini-lab', text: 'Details (optional)' }), body,
+        this.slideLook(s),
+      ));
+    });
+    const room = LIMITS.maxSlides - sl.list.length;
+    const add = h('button', {
+      class: 'btn small', type: 'button', text: '+ Add a slide', disabled: room <= 0,
+      onclick: () => {
+        sl.list.push({ title: '', body: '' });
+        this.slideSel = sl.list.length - 1;
+        this.commit(true, true);
+        setTimeout(() => document.getElementById('slT')?.focus(), 30);
+      },
+    });
+    const loop = sl.list.length * sl.secs;
+    pane.append(group('Your slides', `${sl.list.length} of ${LIMITS.maxSlides} slides. Click one to change it and see it in the preview.`,
+      sl.list.length ? list : h('div', { class: 'empty-state', text: 'No slides yet. Add one below, or paste a bunch at once.' }),
+      h('div', { class: 'btn-row' }, add),
+      sl.list.length > 1 ? h('p', { class: 'hint', text: `All ${sl.list.length} slides take ${loop >= 60 ? Math.floor(loop / 60) + ' min ' + (loop % 60 ? (loop % 60) + ' sec' : '') : loop + ' sec'} to go around once, then start over.` }) : null));
+
+    // Paste many slides at once: a blank line starts a new slide.
+    const bulk = h('textarea', { class: 'input', id: 'slBulk', rows: 7, placeholder: 'Youth Night\nFriday at 7 PM in the youth room\n\nMen\'s Breakfast\nSaturday at 8 AM in the fellowship hall\n\nGive Online\nUse the church app or website' });
+    const bulkBtn = h('button', { class: 'btn small primary', type: 'button', text: 'Add these slides', disabled: room <= 0 });
+    bulkBtn.onclick = () => {
+      const blocks = bulk.value.replace(/\r/g, '').split(/\n\s*\n/).map((b) => b.split('\n').map((x) => x.trim()).filter(Boolean)).filter((b) => b.length);
+      if (!blocks.length) { this.flashHint('Type or paste some slides first.'); return; }
+      const prev = sanitize(JSON.parse(JSON.stringify(this.cfg)));
+      const take = blocks.slice(0, room);
+      take.forEach((b) => sl.list.push({ title: b[0].slice(0, LIMITS.maxSlideTitle), body: b.slice(1).join('\n').slice(0, LIMITS.maxSlideBody) }));
+      this.slideSel = sl.list.length - take.length;
+      this.commit(true, true);
+      const left = blocks.length - take.length;
+      this.flashHintUndo(`Added ${take.length} slide${take.length === 1 ? '' : 's'}.${left ? ` ${left} didn't fit (the limit is ${LIMITS.maxSlides}).` : ''}`, prev);
+    };
+    pane.append(group('Add a bunch at once', 'Type or paste your announcements. Put the big words on the first line and details on the next lines. Leave a blank line between slides.',
+      h('label', { for: 'slBulk', class: 'sr-only', text: 'Slides to add' }), bulk,
+      h('div', { class: 'btn-row' }, bulkBtn,
+        sl.list.length ? h('button', { class: 'btn small ghost danger', type: 'button', text: 'Remove all slides', onclick: () => {
+          const prev = sanitize(JSON.parse(JSON.stringify(this.cfg)));
+          sl.list = []; this.slideSel = 0; this.commit(true, true);
+          this.flashHintUndo('Removed all slides.', prev);
+        } }) : null)));
+
+    const fmtMin = (v) => (v < 1 ? (v * 60) + ' sec' : v + ' min');
+    const t = this.cfg.time;
+    const tooShort = t.mode === 'duration' && t.dur <= sl.until * 60;
+    pane.append(group('Timing', null,
+      rangeRow('Each slide shows for', { min: 3, max: 60, step: 1, get: () => sl.secs, set: (v, f) => { sl.secs = v; this.commit(f); }, fmt: (v) => v + ' sec' }),
+      rangeRow('Countdown takes over at', { min: 0.5, max: 30, step: 0.5, get: () => sl.until, set: (v, f) => { sl.until = v; this.commit(f, f); }, fmt: fmtMin }),
+      h('p', { class: 'hint', text: `With ${fmtMin(sl.until)} left, the slides fade out and your normal countdown screen takes over.` }),
+      tooShort ? h('p', { class: 'warn', text: 'Your timer is shorter than this, so the slides will never show. Make the timer longer or switch sooner.' }) : null,
+    ));
+
+    pane.append(group('Look', null,
+      selectRow('Font for big words', { options: fontOptions, get: () => sl.font, set: (v) => { sl.font = v; this.commit(true); } }),
+      colorRow('Words color', { get: () => sl.color, set: (v, f) => { sl.color = v; this.commit(f, f); } }),
+      this.readability(sl.color),
+      selectRow('Slides come in', { options: ANIMS.map((a) => ({ value: a.id, label: a.name })), get: () => sl.anim, set: (v) => { sl.anim = v; this.commit(true, true); this.replaySlide(); } }),
+      segRow('Timer spot', { options: [{ value: 'bottom', label: 'Bottom' }, { value: 'right', label: 'Corner' }, { value: 'top', label: 'Top' }], get: () => sl.bar, set: (v) => { sl.bar = v; this.commit(true); } }),
+      textRow('Words next to the timer', { max: LIMITS.maxLabelLen * 2, get: () => sl.label, set: (v, f) => { sl.label = v; this.commit(f); } }),
+    ));
+  }
+
+  // Background and animation for one announcement slide.
+  slideLook(s) {
+    const sl = this.cfg.slides;
+    const main = this.cfg.bg;
+    const animName = (id) => ANIMS.find((a) => a.id === id)?.name || id;
+    const bgSel = selectRow('Background', {
+      options: sceneGroups([{ group: 'Same as the rest', items: [{ value: '', label: 'Main background' }] }]),
+      get: () => (s.bg ? s.bg.scene : ''),
+      set: (v) => {
+        if (!v) s.bg = null;
+        else s.bg = { scene: v, palette: (s.bg || main).palette, base: (s.bg || main).base, c1: (s.bg || main).c1, c2: (s.bg || main).c2, c3: (s.bg || main).c3, media: (s.bg || main).media || '' };
+        this.commit(true, true);
+      },
+    });
+    const colors = s.bg ? selectRow('Colors', {
+      options: PALETTES.map((p) => ({ value: p.id, label: p.name })).concat(s.bg.palette === 'custom' ? [{ value: 'custom', label: 'Custom' }] : []),
+      get: () => s.bg.palette,
+      set: (v) => { const p = PALETTES.find((x) => x.id === v); if (p) Object.assign(s.bg, { palette: p.id, base: p.base, c1: p.c1, c2: p.c2, c3: p.c3 }); this.commit(true, true); },
+    }) : null;
+    const anim = selectRow('Comes in', {
+      options: [{ value: '', label: `Like the rest (${animName(sl.anim)})` }, ...ANIMS.map((a) => ({ value: a.id, label: a.name }))],
+      get: () => s.anim || '',
+      set: (v) => { s.anim = v; this.commit(true, true); this.replaySlide(); },
+    });
+    const allBg = h('button', { class: 'btn small', type: 'button', text: 'Use this background on all slides', onclick: () => {
+      const prev = sanitize(JSON.parse(JSON.stringify(this.cfg)));
+      sl.list.forEach((x) => { x.bg = s.bg ? { ...s.bg } : null; });
+      this.commit(true, true);
+      this.flashHintUndo('All slides now use this background.', prev);
+    } });
+    const allAnim = h('button', { class: 'btn small', type: 'button', text: 'Use this animation on all slides', onclick: () => {
+      const prev = sanitize(JSON.parse(JSON.stringify(this.cfg)));
+      if (s.anim) sl.anim = s.anim;
+      sl.list.forEach((x) => { x.anim = ''; });
+      this.commit(true, true);
+      this.flashHintUndo('All slides now come in the same way.', prev);
+    } });
+    const pick = s.bg && s.bg.scene === 'photo'
+      ? mediaPicker({ get: () => s.bg.media, set: (id) => { s.bg.media = id; this.commit(true); } })
+      : null;
+    return h('div', { class: 'slide-look' }, bgSel, pick, pick ? null : colors, anim, h('div', { class: 'btn-row' }, allBg, allAnim));
+  }
+
+  // Show the open slide coming in again, so you can see its animation.
+  replaySlide() {
+    const st = this.stage;
+    if (st.slidePreview == null) return;
+    const keep = st.slidePreview;
+    st.annIdx = -2; // forces the "change slide" path with animation
+    st.slidePreview = keep;
+    st.update(this.left(), true);
+  }
+
   paneTimer(pane) {
     const tm = this.cfg.timer;
     pane.append(group('Numbers', null,
@@ -644,18 +848,35 @@ export class Editor {
     const bg = this.cfg.bg;
     const cards = h('div', { class: 'cards' });
     const epicCards = h('div', { class: 'cards' });
+    const stillCards = h('div', { class: 'cards' });
     for (const s of SCENE_LIST) {
+      if (s.feel === 'Yours') continue;
       const cv = h('canvas', { width: 192, height: 108, 'aria-hidden': 'true' });
       const card = h('button', { class: 'card', type: 'button', 'aria-pressed': String(bg.scene === s.id), 'aria-label': `${s.name}, ${s.feel}` },
         h('span', { class: 'thumb' }, cv),
         h('span', { class: 'meta' }, h('b', { text: s.name }), h('small', { text: s.feel })));
       card.onclick = () => { bg.scene = s.id; this.commit(true, true); };
-      (s.feel === 'Epic' ? epicCards : cards).append(card);
+      (s.feel === 'Epic' ? epicCards : s.feel === 'Still' ? stillCards : cards).append(card);
       requestAnimationFrame(() => renderStill(cv, { ...bg, scene: s.id }, 5));
     }
+    pane.append(group('Livestream overlay', null,
+      switchRow('See-through background', { get: () => bg.clear, set: (v) => { bg.clear = v; this.commit(true, true); } }),
+      h('p', { class: 'hint', text: bg.clear
+        ? 'Only your words and numbers show, so you can lay them over your own video. In OBS, add your link as a Browser Source. The checkerboard in the preview means see-through.'
+        : 'Turn this on to put the countdown on top of your own video in OBS or other streaming tools.' }),
+    ));
+    if (bg.clear) return;
+    const mine = mediaPicker({ get: () => (bg.scene === 'photo' ? bg.media : ''), set: (id) => {
+      bg.media = id;
+      if (id) bg.scene = 'photo';
+      else if (bg.scene === 'photo') bg.scene = 'none';
+      this.commit(true, true);
+    } });
     pane.append(
+      group('Your own picture or video', bg.scene === 'photo' ? 'Showing your own background. Pick another below to change it.' : 'Use a photo, graphic, or motion video from your computer.', mine),
       group('Epic', 'Big and bold. Made to grab the room and look great on a livestream.', epicCards),
       group('Calm and classic', 'Softer motion that sits quietly behind your words.', cards),
+      group('Still', 'No motion at all. Easiest to read, and easy on older computers.', stillCards),
     );
 
     const sw = h('div', { class: 'swatches' });
@@ -684,12 +905,17 @@ export class Editor {
   async paneShare(pane) {
     const box = h('input', { class: 'input', type: 'text', readonly: true, 'aria-label': 'Countdown link', value: 'Making your link…' });
     const editBox = h('input', { class: 'input', type: 'text', readonly: true, 'aria-label': 'Edit link', value: '' });
+    const qrBox = h('div', { class: 'qr' }, h('span', { class: 'hint', text: 'Making the code…' }));
+    const saveQr = h('button', { class: 'btn small', type: 'button', text: 'Save QR image', disabled: true });
     pane.append(
       group('Share your countdown', 'This link holds all of your settings. Anyone who opens it sees the countdown, and it keeps working as long as this site is up.',
         h('div', { class: 'linkbox' }, box, h('button', { class: 'btn primary small', type: 'button', text: 'Copy', onclick: () => this.copyLink('show') })),
         h('div', { class: 'btn-row' },
           h('button', { class: 'btn small', type: 'button', text: 'Open it now', onclick: async () => { location.hash = 'show=' + await encodeConfig(this.cfg); } }),
         )),
+      group('Open it on another screen', 'Scan this with a phone camera, or show it to the person running the church screen.',
+        h('div', { class: 'qr-wrap' }, qrBox),
+        h('div', { class: 'btn-row' }, saveQr)),
       group('Save a copy you can edit later', 'Bookmark this link, or keep it in your notes. It opens this editor with everything set up.',
         h('div', { class: 'linkbox' }, editBox, h('button', { class: 'btn small', type: 'button', text: 'Copy', onclick: () => this.copyLink('edit') }))),
       group('On the church screen', null, h('ol', { class: 'steps' },
@@ -707,9 +933,40 @@ export class Editor {
     const base = location.origin + location.pathname;
     box.value = base + '#show=' + code;
     editBox.value = base + '#edit=' + code;
+    const cv = drawQr(box.value);
+    qrBox.replaceChildren(cv || h('p', { class: 'warn', text: 'This link is too long for a QR code. Try shorter slides or fewer words.' }));
+    if (cv) {
+      cv.setAttribute('role', 'img');
+      cv.setAttribute('aria-label', 'QR code for your countdown link');
+      saveQr.disabled = false;
+      saveQr.onclick = () => {
+        const a = h('a', { href: cv.toDataURL('image/png'), download: (this.cfg.title || 'countdown').replace(/[^\w -]+/g, '').trim().replace(/\s+/g, '-').slice(0, 40) + '-qr.png' });
+        document.body.append(a); a.click(); a.remove();
+      };
+    }
     box.onfocus = () => box.select();
     editBox.onfocus = () => editBox.select();
   }
+}
+
+// Draws a QR code for `text` on a canvas. Returns null if it won't fit.
+function drawQr(text) {
+  try {
+    const qr = qrcode(0, 'L');
+    qr.addData(text);
+    qr.make();
+    const n = qr.getModuleCount();
+    const quiet = 4;
+    const cell = Math.max(3, Math.floor(640 / (n + quiet * 2)));
+    const size = (n + quiet * 2) * cell;
+    const cv = h('canvas', { width: size, height: size, class: 'qr-canvas' });
+    const ctx = cv.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, size, size);
+    ctx.fillStyle = '#0b1026';
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) ctx.fillRect((c + quiet) * cell, (r + quiet) * cell, cell, cell);
+    return cv;
+  } catch { return null; }
 }
 
 export { APP_VERSION };

@@ -2,7 +2,7 @@
 // Everything that comes from a link is treated as untrusted and rebuilt from
 // known-good values. Nothing from a link is ever inserted as HTML.
 
-export const APP_VERSION = '1.2.2';
+export const APP_VERSION = '1.8.0';
 
 export const FONTS = {
   outfit: { name: 'Outfit', css: "'Outfit', system-ui, sans-serif", weights: [300, 400, 500, 600, 700, 800] },
@@ -36,7 +36,15 @@ export const SCENE_LIST = [
   { id: 'heartbeat', name: 'Heartbeat', feel: 'Epic' },
   { id: 'galaxy', name: 'Galaxy', feel: 'Epic' },
   { id: 'fireworks', name: 'Fireworks', feel: 'Epic' },
-  { id: 'none', name: 'No animation', feel: 'Still' },
+  { id: 'bokeh', name: 'Soft lights', feel: 'Gentle' },
+  { id: 'waves', name: 'Waves', feel: 'Gentle' },
+  { id: 'drift', name: 'Color drift', feel: 'Gentle' },
+  { id: 'none', name: 'Still glow', feel: 'Still' },
+  { id: 'solid', name: 'Solid color', feel: 'Still' },
+  { id: 'gradient', name: 'Gradient', feel: 'Still' },
+  { id: 'spotlight', name: 'Spotlight', feel: 'Still' },
+  { id: 'corners', name: 'Color corners', feel: 'Still' },
+  { id: 'photo', name: 'My picture or video', feel: 'Yours' },
 ];
 
 export const PALETTES = [
@@ -53,8 +61,34 @@ export const PALETTES = [
   { id: 'mono', name: 'Silver', base: '#0d0f12', c1: '#5d6673', c2: '#e9edf2', c3: '#9aa4b1' },
 ];
 
+// How a slide (or song words) comes onto the screen.
+export const ANIMS = [
+  { id: 'fade', name: 'Fade in' },
+  { id: 'rise', name: 'Rise up' },
+  { id: 'zoom', name: 'Zoom in' },
+  { id: 'slide', name: 'Slide in from the right' },
+  { id: 'blur', name: 'Blur into focus' },
+  { id: 'drop', name: 'Drop in and bounce' },
+];
+
+// Keyframes for each animation. `base` is the element's resting transform.
+export function animFrames(kind, base = '') {
+  const b = (t) => (base + ' ' + t).trim() || 'none';
+  switch (kind) {
+    case 'rise': return [{ opacity: 0, transform: b('translateY(0.6em)') }, { opacity: 1, transform: b('') }];
+    case 'zoom': return [{ opacity: 0, transform: b('scale(.82)') }, { opacity: 1, transform: b('scale(1.02)'), offset: 0.7 }, { opacity: 1, transform: b('') }];
+    case 'slide': return [{ opacity: 0, transform: b('translateX(1.4em)') }, { opacity: 1, transform: b('') }];
+    case 'blur': return [{ opacity: 0, filter: 'blur(0.3em)', transform: b('scale(1.04)') }, { opacity: 1, filter: 'blur(0)', transform: b('') }];
+    case 'drop': return [{ opacity: 0, transform: b('translateY(-1em)') }, { opacity: 1, transform: b('translateY(0.08em)'), offset: 0.65 }, { opacity: 1, transform: b('') }];
+    default: return [{ opacity: 0 }, { opacity: 1 }];
+  }
+}
+
 export const LIMITS = {
   maxTexts: 12,
+  maxSlides: 20,
+  maxSlideTitle: 80,
+  maxSlideBody: 300,
   maxTextLen: 240,
   maxLabelLen: 24,
   maxTitleLen: 80,
@@ -71,6 +105,8 @@ const ENUMS = {
   finale: ['fly', 'zoom', 'flip', 'none'],
   align: ['left', 'center', 'right'],
   show: ['always', 'before', 'after'],
+  bar: ['bottom', 'right', 'top'],
+  anim: ['fade', 'rise', 'zoom', 'slide', 'blur', 'drop'],
   scene: SCENE_LIST.map((s) => s.id),
   fonts: Object.keys(FONTS),
 };
@@ -157,12 +193,47 @@ export function defaultConfig() {
       amount: 60,
       dim: 10,
       build: true,
+      clear: false,
     },
     end: { chime: false, volume: 60 },
+    slides: defaultSlides(),
+  };
+}
+
+// Announcement slides: they take turns on screen with a small timer, then
+// step aside for the normal countdown in the last few minutes.
+export function defaultSlides() {
+  return {
+    on: false,
+    list: [
+      { title: 'Welcome!', body: 'Grab a coffee and find a seat. We are glad you are here.' },
+      { title: 'Youth Night', body: 'Friday at 7 PM in the youth room. Bring a friend!' },
+    ],
+    secs: 10,
+    until: 3,
+    bar: 'bottom',
+    label: 'Service starts in',
+    font: 'fraunces',
+    color: '#ffffff',
+    anim: 'rise',
+  };
+}
+
+// A background for one slide or song. Null means "same as the main one".
+export function cleanBg(b) {
+  if (!isObj(b) || !ENUMS.scene.includes(b.scene)) return null;
+  const d = PALETTES[0];
+  return {
+    scene: b.scene,
+    palette: typeof b.palette === 'string' && /^[a-z]{1,16}$/.test(b.palette) ? b.palette : 'custom',
+    base: color(b.base, d.base), c1: color(b.c1, d.c1), c2: color(b.c2, d.c2), c3: color(b.c3, d.c3),
+    media: mediaId(b.media),
   };
 }
 
 // ---------- cleanup of untrusted input ----------
+// The id of a picture or video saved on this computer ('' = none).
+export const mediaId = (v) => (typeof v === 'string' && /^m[a-z0-9]{6,30}$/.test(v) ? v : '');
 const isObj = (o) => o !== null && typeof o === 'object' && !Array.isArray(o);
 const num = (v, d, min, max) => {
   const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
@@ -219,6 +290,16 @@ export function sanitize(input) {
   const lbl = isObj(tm.lbl) ? tm.lbl : {};
   const bg = isObj(c.bg) ? c.bg : {};
   const end = isObj(c.end) ? c.end : {};
+  const sl = isObj(c.slides) ? c.slides : {};
+  const ds = defaultSlides();
+  const slideList = Array.isArray(sl.list)
+    ? sl.list.slice(0, LIMITS.maxSlides).filter(isObj).map((x) => ({
+      title: str(x.title, '', LIMITS.maxSlideTitle),
+      body: str(x.body, '', LIMITS.maxSlideBody),
+      bg: cleanBg(x.bg),
+      anim: x.anim === '' || x.anim == null ? '' : oneOf(x.anim, ENUMS.anim, ''),
+    }))
+    : ds.list;
   const timerFont = oneOf(tm.font, ENUMS.fonts, d.timer.font);
 
   const texts = Array.isArray(c.texts)
@@ -278,10 +359,23 @@ export function sanitize(input) {
       amount: num(bg.amount, 60, 0, 100),
       dim: num(bg.dim, 10, 0, 85),
       build: bool(bg.build, true),
+      clear: bool(bg.clear, false),
+      media: mediaId(bg.media),
     },
     end: {
       chime: bool(end.chime, false),
       volume: num(end.volume, 60, 0, 100),
+    },
+    slides: {
+      on: bool(sl.on, false),
+      list: slideList,
+      secs: Math.round(num(sl.secs, ds.secs, 3, 120)),
+      until: num(sl.until, ds.until, 0.5, 60),
+      bar: oneOf(sl.bar, ENUMS.bar, ds.bar),
+      label: str(sl.label, ds.label, LIMITS.maxLabelLen * 2),
+      font: oneOf(sl.font, ENUMS.fonts, ds.font),
+      color: color(sl.color, ds.color),
+      anim: oneOf(sl.anim, ENUMS.anim, ds.anim),
     },
   };
 }
