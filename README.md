@@ -8,7 +8,7 @@ A free, animated countdown timer for churches. Pick a time, add your own words a
 
 - **Three kinds of countdowns:** every week (like Sunday at 10:30), one date (like Christmas Eve), or a set length (like a 10 minute break).
 - **Your words, anywhere.** Add up to 12 pieces of text. Drag them on the preview. Pick from 10 fonts, any color, any size. Set each one to show while counting, at zero, or always.
-- **Announcement slides.** Up to 8 announcements take turns on screen with a small timer. When the time gets close (3 minutes by default, you can change it), the slides fade out and the full countdown takes over.
+- **Announcement slides.** Up to 20 announcements (paste a bunch at once) take turns on screen with a small timer. When the time gets close (3 minutes by default, you can change it), the slides fade out and the full countdown takes over.
 - **Livestream overlay.** Turn on a see-through background, then add the link to OBS as a Browser Source. Only your words and numbers show over your video.
 - **Works without internet.** After the first visit, the app is saved on the device, so a Wi-Fi drop won't blank the church screen. You can also install it like an app.
 - **QR code** on the Share tab, so a volunteer can open the countdown on a phone or the booth computer.
