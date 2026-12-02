@@ -27,11 +27,18 @@ A free, animated countdown timer for churches. Pick a time, add your own words a
 
 Press **Worship** at the top of the countdown maker.
 
-1. Add songs and words to your **Service plan**. Paste the words, and leave a blank line between verses. Each blank line starts a new slide. A line like `Chorus` or `Verse 2` above a part labels it.
-2. Press **Open projector screen**. In Chrome or Edge it can open right on your second screen. Otherwise drag the window there. Click it and press **F** for full screen.
-3. Click any slide to show it. Use **Next** and **Back** (or the arrow keys and space bar), **Clear words** (C), and **Black screen** (B).
+1. Open the **Song library** and press **+ New song**. Paste the whole song. Kairos makes the slides for you (pick 2 to 6 lines per slide), or choose **I'll set the breaks** and every blank line starts a new slide. A line like `Chorus` or `Verse 2` above a part labels it. If you paste from SongSelect, the song name, writers, copyright, and CCLI numbers fill in by themselves.
+2. Press **+** next to a song to add it to the **Service plan**. Use **+ Words** for announcements, scripture, or sermon points. Songs stay in the library for next week.
+3. Press **Open projector screen**. In Chrome or Edge it can open right on your second screen. Otherwise drag the window there. Click it and press **F** for full screen.
+4. Click any slide to show it. Use **Next** and **Back** (or the arrow keys and space bar), **Clear words** (C), and **Black screen** (B).
 
-Your plan is saved in this browser on this computer. Use **Save backup file** to keep a copy or move it to another computer. Only show songs your church is licensed to use (for example, through CCLI).
+### Song credits (CCLI)
+
+Only show songs your church is licensed to use. If your church has a CCLI license, open **Song credits (CCLI)** and type your license number. Each song then shows a small credit line (song name, writers, copyright, CCLI song number, and your license number) on its first or last slide. You still report song use on the CCLI website.
+
+### Install it and keep your songs safe
+
+In Chrome or Edge, press **Install app** (or the install icon in the address bar). Kairos gets its own icon and window and works without internet. Your songs and plan are saved on this computer between sessions. Use **Save backup file** now and then to keep a copy or move everything to another computer. **Open backup file** adds those songs to your library.
 
 ## Keyboard (on the big screen)
 

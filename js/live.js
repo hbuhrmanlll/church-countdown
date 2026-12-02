@@ -32,9 +32,119 @@ export function splitSlides(text, maxLines = 4) {
   return out;
 }
 
+// ---------------------------------------------------------------- song library
+// Songs are typed in once and kept here. A service plan only points to them.
+const LIB_KEY = 'kairos.library.v1';
+export const LIB_LIMITS = { songs: 1000, title: 100, meta: 200, text: 8000, license: 20 };
+let LIB = null;
+
+export function cleanSong(x) {
+  if (!x || typeof x !== 'object') return null;
+  return {
+    id: typeof x.id === 'string' && /^[a-z0-9]{1,24}$/i.test(x.id) ? x.id : itemId(),
+    title: str(x.title, LIB_LIMITS.title),
+    author: str(x.author, LIB_LIMITS.meta),
+    copyright: str(x.copyright, LIB_LIMITS.meta),
+    ccli: str(x.ccli, 20).replace(/[^0-9]/g, ''),
+    text: str(x.text, LIB_LIMITS.text),
+    split: x.split === 'manual' ? 'manual' : 'auto',
+    lines: Math.round(num(x.lines, 4, 1, 8)),
+  };
+}
+
+export function cleanLibrary(input) {
+  const c = input && typeof input === 'object' ? input : {};
+  const st = c.settings && typeof c.settings === 'object' ? c.settings : {};
+  const seen = new Set();
+  return {
+    v: 1,
+    songs: (Array.isArray(c.songs) ? c.songs : []).slice(0, LIB_LIMITS.songs).map(cleanSong).filter((x) => x && !seen.has(x.id) && seen.add(x.id)),
+    settings: {
+      license: str(st.license, LIB_LIMITS.license).replace(/[^0-9A-Za-z-]/g, ''),
+      credits: ['first', 'last', 'off'].includes(st.credits) ? st.credits : 'first',
+      lastBackup: num(st.lastBackup, 0, 0, 8.64e15),
+    },
+  };
+}
+
+export function library() {
+  if (!LIB) {
+    try {
+      const raw = localStorage.getItem(LIB_KEY);
+      LIB = cleanLibrary(raw && raw.length < 9000000 ? JSON.parse(raw) : null);
+    } catch { LIB = cleanLibrary(null); }
+  }
+  return LIB;
+}
+export function setLibrary(lib) { LIB = cleanLibrary(lib); saveLibrary(); }
+export function saveLibrary() {
+  try { localStorage.setItem(LIB_KEY, JSON.stringify(library())); return true; } catch { return false; }
+}
+export function songById(id) { return library().songs.find((s) => s.id === id) || null; }
+export function songFor(item) { return item && item.type === 'song' ? songById(item.songId) : null; }
+export function itemTitle(item) {
+  if (!item) return '';
+  if (item.type === 'song') { const s = songFor(item); return s ? (s.title || 'Untitled song') : 'Song not in library'; }
+  return item.title || 'Untitled words';
+}
+
+// The small credit line your CCLI license asks for.
+export function creditFor(song, settings = library().settings) {
+  if (!song || settings.credits === 'off') return '';
+  const parts = [];
+  parts.push([song.title, song.author].filter(Boolean).join(' · '));
+  if (song.copyright) parts.push(/^(©|\(c\)|copyright)/i.test(song.copyright) ? song.copyright : '© ' + song.copyright);
+  const nums = [song.ccli ? 'CCLI Song # ' + song.ccli : '', settings.license ? 'CCLI License # ' + settings.license : ''].filter(Boolean).join(' · ');
+  if (nums) parts.push(nums);
+  if (!song.author && !song.copyright && !nums) return '';
+  return parts.filter(Boolean).join('\n');
+}
+
+export function songSlides(song) {
+  if (!song) return [];
+  const slides = splitSlides(song.text, song.split === 'manual' ? 999 : song.lines);
+  const credit = creditFor(song);
+  if (credit && slides.length) {
+    const at = library().settings.credits === 'last' ? slides.length - 1 : 0;
+    slides[at] = { ...slides[at], credit };
+  }
+  return slides;
+}
+
 export function slidesFor(item) {
   if (!item) return [];
-  return splitSlides(item.text, item.type === 'song' ? 4 : 99);
+  if (item.type === 'song') return songSlides(songFor(item));
+  return splitSlides(item.text, 99);
+}
+
+// Pull song details out of pasted text (for example from SongSelect), so only
+// the words are left. Returns what it found.
+export function parsePasted(raw) {
+  const lines = String(raw || '').replace(/\r/g, '').split('\n');
+  const found = { author: '', copyright: '', ccli: '', license: '', title: '' };
+  const keep = [];
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i].trim();
+    let m;
+    if ((m = /^CCLI\s*Song\s*(?:#|No\.?|Number)?\s*:?\s*(\d+)/i.exec(l))) {
+      found.ccli = m[1];
+      const nxt = (lines[i + 1] || '').trim();
+      if (nxt && !/^(©|\(c\)|copyright|ccli|for use solely)/i.test(nxt)) { found.author = nxt.split(/\s*\|\s*/).join(', '); i++; }
+      continue;
+    }
+    if ((m = /^CCLI\s*Licen[cs]e\s*(?:#|No\.?|Number)?\s*:?\s*([0-9A-Za-z-]+)/i.exec(l))) { found.license = m[1]; continue; }
+    if (/^(©|\(c\)\s|copyright\b)/i.test(l)) { found.copyright = found.copyright ? found.copyright + '; ' + l : l; continue; }
+    if (/^(for use solely with|note: reproduction|www\.ccli\.com|songselect)/i.test(l)) continue;
+    keep.push(lines[i]);
+  }
+  // A single short first line followed by a blank line is usually the song name.
+  while (keep.length && !keep[0].trim()) keep.shift();
+  if (keep.length > 2 && keep[0].trim().length < 60 && !keep[1].trim() && !LABEL.test(keep[0].trim())) {
+    found.title = keep.shift().trim();
+  }
+  while (keep.length && !keep[keep.length - 1].trim()) keep.pop();
+  found.text = keep.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  return found;
 }
 
 // ---------------------------------------------------------------- saved plan
@@ -52,7 +162,7 @@ export function samplePlan() {
     items: [
       { id: itemId(), type: 'text', title: 'Welcome', text: 'Welcome!\nWe are glad you are here.' },
       {
-        id: itemId(), type: 'song', title: 'Amazing Grace (public domain)',
+        id: itemId(), type: 'song', title: 'Amazing Grace',
         text: 'Verse 1\nAmazing grace! How sweet the sound\nThat saved a wretch like me!\nI once was lost, but now am found;\nWas blind, but now I see.\n\nVerse 2\n’Twas grace that taught my heart to fear,\nAnd grace my fears relieved;\nHow precious did that grace appear\nThe hour I first believed.',
       },
     ],
@@ -77,6 +187,7 @@ export function cleanPlan(input) {
       type: x.type === 'song' ? 'song' : 'text',
       title: str(x.title, PLAN_LIMITS.title),
       text: str(x.text, PLAN_LIMITS.text),
+      songId: typeof x.songId === 'string' && /^[a-z0-9]{1,24}$/i.test(x.songId) ? x.songId : '',
       bg: cleanBg(x.bg),
     })),
     look: {
@@ -98,6 +209,27 @@ export function cleanPlan(input) {
 // The look for one item: the plan's look, with the item's own background if it has one.
 export function lookFor(plan, item) {
   return item && item.bg ? { ...plan.look, ...item.bg } : plan.look;
+}
+
+// Older plans kept song words inside the plan. Move them into the library.
+export function migratePlan(plan) {
+  const lib = library();
+  let changed = false;
+  for (const it of plan.items) {
+    if (it.type !== 'song' || (it.songId && songById(it.songId))) continue;
+    if (!it.text && !it.title) continue;
+    let song = lib.songs.find((s) => s.title === it.title && s.text === it.text);
+    if (!song) {
+      song = cleanSong({ title: it.title, text: it.text, author: it.title === 'Amazing Grace' ? 'John Newton' : '', copyright: it.title === 'Amazing Grace' ? 'Public domain' : '' });
+      lib.songs.push(song);
+    }
+    it.songId = song.id;
+    it.title = '';
+    it.text = '';
+    changed = true;
+  }
+  if (changed) saveLibrary();
+  return changed;
 }
 
 export function loadPlan() {
@@ -124,8 +256,9 @@ export class LiveView {
     this.dim = el('div', 'lv-dim');
     this.textA = el('div', 'lv-text');
     this.textB = el('div', 'lv-text');
+    this.credit = el('div', 'lv-credit');
     this.black = el('div', 'lv-black');
-    root.append(this.canvas, this.dim, this.textA, this.textB, this.black);
+    root.append(this.canvas, this.dim, this.textA, this.textB, this.credit, this.black);
     this.cur = this.textA;
     this.scene = new SceneRunner(this.canvas);
     this.shown = null;
@@ -158,6 +291,10 @@ export class LiveView {
   show(state) {
     const text = state.clear ? '' : (state.text || '');
     this.root.classList.toggle('is-black', !!state.black);
+    const credit = text && state.credit ? state.credit : '';
+    if (this.credit.textContent !== credit) this.credit.textContent = credit;
+    this.credit.classList.toggle('on', !!credit);
+    this.credit.style.fontSize = Math.max(7, this.root.clientHeight * 0.021) + 'px';
     if (text === this.shown) return;
     this.shown = text;
     const next = this.cur === this.textA ? this.textB : this.textA;

@@ -260,6 +260,26 @@ setupAbout();
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 }
+// "Install app": puts Kairos on this computer with its own icon and window (Chrome and Edge).
+let installEvt = null;
+const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+const syncInstall = () => document.querySelectorAll('.install-btn').forEach((b) => {
+  b.hidden = !installEvt || installed();
+  if (!b.dataset.wired) {
+    b.dataset.wired = '1';
+    b.title = 'Put Kairos on this computer like a regular app. It opens in its own window and works without internet.';
+    b.addEventListener('click', async () => {
+      if (!installEvt) return;
+      installEvt.prompt();
+      await installEvt.userChoice.catch(() => null);
+      installEvt = null;
+      syncInstall();
+    });
+  }
+});
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; syncInstall(); });
+window.addEventListener('appinstalled', () => { installEvt = null; syncInstall(); });
+window.addEventListener('kairos:install-check', syncInstall);
 window.addEventListener('hashchange', route);
 // Wait for fonts so digit widths measure right, but never block more than a moment.
 const fontsLoaded = document.fonts ? Promise.all([...document.fonts].map((f) => f.load().catch(() => null))) : Promise.resolve();

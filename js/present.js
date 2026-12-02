@@ -3,7 +3,10 @@
 import { h, selectRow } from './ui.js';
 import { FONTS, PALETTES, ANIMS } from './config.js';
 import { sceneGroups } from './editor.js';
-import { CHANNEL, PLAN_LIMITS, LiveView, slidesFor, loadPlan, savePlan, cleanPlan, itemId, lookFor } from './live.js';
+import {
+  CHANNEL, PLAN_LIMITS, LIB_LIMITS, LiveView, slidesFor, loadPlan, savePlan, cleanPlan, itemId, lookFor,
+  library, setLibrary, saveLibrary, songById, songFor, itemTitle, songSlides, cleanSong, cleanLibrary, migratePlan, parsePasted,
+} from './live.js';
 
 const toast = (text, action, onAction) => window.dispatchEvent(new CustomEvent('kairos:toast', { detail: { text, action, onAction } }));
 
@@ -13,7 +16,14 @@ export class Presenter {
   constructor(root) {
     this.root = root;
     this.plan = loadPlan();
+    if (migratePlan(this.plan)) savePlan(this.plan);
     this.sel = this.plan.items[0]?.id || null;
+    this.leftTab = 'plan';
+    this.libSel = null;
+    this.libQuery = '';
+    this.editSong = null;
+    // Ask the browser to keep our saved songs, even when space runs low.
+    navigator.storage?.persist?.().catch(() => {});
     this.live = { itemId: null, idx: -1 };
     this.black = false;
     this.clear = false;
@@ -28,9 +38,18 @@ export class Presenter {
   // ---------------------------------------------------------------- state
   item(id = this.sel) { return this.plan.items.find((x) => x.id === id) || null; }
   liveSlides() { return slidesFor(this.item(this.live.itemId)); }
-  liveText() { const s = this.liveSlides()[this.live.idx]; return s ? s.text : ''; }
+  liveSlide() { return this.liveSlides()[this.live.idx] || null; }
+  liveText() { const s = this.liveSlide(); return s ? s.text : ''; }
 
-  state() { return { type: 'state', text: this.liveText(), black: this.black, clear: this.clear, look: lookFor(this.plan, this.item(this.live.itemId)) }; }
+  state() {
+    const s = this.liveSlide();
+    return { type: 'state', text: s ? s.text : '', credit: (s && s.credit) || '', black: this.black, clear: this.clear, look: lookFor(this.plan, this.item(this.live.itemId)) };
+  }
+
+  saveLib() {
+    clearTimeout(this.libT);
+    this.libT = setTimeout(() => { if (!saveLibrary()) toast("Couldn't save your songs on this computer. Use Save backup file so you don't lose them."); }, 250);
+  }
 
   send() {
     const st = this.state();
@@ -126,20 +145,20 @@ export class Presenter {
         h('a', { class: 'brand', href: './', 'aria-label': 'Back to the countdown maker' },
           h('img', { src: 'assets/icon.svg', alt: '', width: 28, height: 28 }), h('span', { text: 'Kairos' }), h('span', { class: 'brand-sub', text: 'Worship' })),
         h('div', { class: 'top-actions' },
+          h('button', { class: 'btn ghost install-btn', type: 'button', hidden: true, text: 'Install app' }),
           h('a', { class: 'btn ghost', href: './', text: 'Countdown maker' }),
           h('button', { class: 'btn primary', type: 'button', onclick: () => this.openOutput() }, svgIcon('screen'), h('span', { text: 'Open projector screen' })),
         )),
       h('main', { class: 'pr-work' },
-        h('section', { class: 'pr-col pr-plan', 'aria-label': 'Service plan' },
-          h('div', { class: 'col-head' }, h('h2', { text: 'Service plan' })),
-          this.planList,
-          h('div', { class: 'pl-add' },
-            h('button', { class: 'btn small', type: 'button', text: '+ Song', onclick: () => this.addItem('song') }),
-            h('button', { class: 'btn small', type: 'button', text: '+ Words', onclick: () => this.addItem('text') }),
-          ),
+        h('section', { class: 'pr-col pr-plan', 'aria-label': 'Service plan and song library' },
+          this.leftTabs = h('div', { class: 'seg full left-tabs', role: 'tablist' },
+            h('button', { type: 'button', role: 'tab', 'data-t': 'plan', onclick: () => this.setLeft('plan') }, 'Service plan'),
+            h('button', { type: 'button', role: 'tab', 'data-t': 'library', onclick: () => this.setLeft('library') }, 'Song library')),
+          this.leftBody = h('div', { class: 'left-body' }),
           h('div', { class: 'pl-foot' },
             h('button', { class: 'btn small ghost', type: 'button', text: 'Save backup file', onclick: () => this.exportPlan() }),
             h('button', { class: 'btn small ghost', type: 'button', text: 'Open backup file', onclick: () => this.importPlan() }),
+            this.backupNote = h('p', { class: 'hint backup-note' }),
           )),
         h('section', { class: 'pr-col pr-slides', 'aria-label': 'Slides' }, this.slidesBox),
         h('section', { class: 'pr-col pr-mon', 'aria-label': 'What the projector shows' },
@@ -151,14 +170,121 @@ export class Presenter {
           h('div', { class: 'mon-ctl' }, this.clearBtn, this.blackBtn),
           h('div', { class: 'mon small' }, h('div', { class: 'mon-head' }, h('b', { text: 'Next up' }), this.nextLabel), nextMon),
           this.lookPanel(),
+          this.licensePanel(),
           h('p', { class: 'hint keys', text: 'Keys: → or space for next, ← for back, B for black screen, C to clear the words.' }),
         )),
     );
     this.liveView.setLook(this.plan.look);
     this.nextView.setLook(this.plan.look);
-    this.renderPlan();
+    this.renderLeft();
     this.renderSlides();
     this.send();
+    this.updateBackupNote();
+    window.dispatchEvent(new Event('kairos:install-check'));
+  }
+
+  closeSongEditor(song) {
+    this.editSong = null;
+    if (!song.title.trim() && !song.text.trim()) {
+      const lib = library();
+      lib.songs = lib.songs.filter((x) => x.id !== song.id);
+      this.plan.items = this.plan.items.filter((x) => x.songId !== song.id);
+      this.save(); this.saveLib();
+      this.libSel = null;
+    } else this.libSel = song.id;
+    this.renderLeft(); this.renderSlides();
+  }
+
+  setLeft(t) { if (this.editSong) { const s = songById(this.editSong); if (s && !s.title.trim() && !s.text.trim()) this.closeSongEditor(s); } this.leftTab = t; this.editSong = null; this.editing = null; this.renderLeft(); this.renderSlides(); }
+
+  renderLeft() {
+    this.leftTabs.querySelectorAll('button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.t === this.leftTab)));
+    this.leftTabs.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.t === this.leftTab)));
+    const body = this.leftBody;
+    body.textContent = '';
+    if (this.leftTab === 'plan') {
+      body.append(this.planList,
+        h('div', { class: 'pl-add' },
+          h('button', { class: 'btn small', type: 'button', text: '+ Song', onclick: () => this.addItem('song') }),
+          h('button', { class: 'btn small', type: 'button', text: '+ Words', onclick: () => this.addItem('text') })));
+      this.renderPlan();
+    } else this.renderLibrary(body);
+  }
+
+  // ---------------------------------------------------------------- song library (left)
+  renderLibrary(body) {
+    const lib = library();
+    const search = h('input', { class: 'input', type: 'search', placeholder: 'Search songs, writers, or words', 'aria-label': 'Search songs', value: this.libQuery });
+    const list = h('div', { class: 'pl-list', role: 'list' });
+    const fill = () => {
+      list.textContent = '';
+      const q = this.libQuery.trim().toLowerCase();
+      const songs = lib.songs
+        .filter((s) => !q || (s.title + ' ' + s.author + ' ' + s.text).toLowerCase().includes(q))
+        .sort((a, b) => (a.title || '').localeCompare(b.title || '', undefined, { sensitivity: 'base' }));
+      if (!lib.songs.length) list.append(h('div', { class: 'empty-state', text: 'No songs yet. Press + New song and paste in the words. You only do this once per song.' }));
+      else if (!songs.length) list.append(h('div', { class: 'empty-state', text: 'No songs match that search.' }));
+      for (const s of songs) {
+        const inPlan = this.plan.items.some((x) => x.songId === s.id);
+        list.append(h('div', { class: 'pl-item' + (s.id === this.libSel ? ' on' : ''), role: 'listitem' },
+          h('button', { class: 'pl-main', type: 'button', onclick: () => { this.libSel = s.id; this.editSong = null; this.renderLeft(); this.renderSlides(); } },
+            h('span', { class: 'pl-icon', text: '♪', 'aria-hidden': 'true' }),
+            h('span', { class: 'pl-txt' }, h('b', { text: s.title || 'Untitled song' }), h('small', { text: [s.author, inPlan ? 'in plan' : ''].filter(Boolean).join(' · ') || `${songSlides(s).length} slides` }))),
+          h('button', { class: 'btn small ghost icon add-to-plan', type: 'button', title: 'Add to service plan', 'aria-label': `Add ${s.title || 'song'} to the service plan`, text: '+', onclick: () => this.addSongToPlan(s.id) })));
+      }
+    };
+    search.addEventListener('input', () => { this.libQuery = search.value; fill(); });
+    fill();
+    body.append(search, h('p', { class: 'hint lib-count', text: `${lib.songs.length} song${lib.songs.length === 1 ? '' : 's'} saved on this computer` }), list,
+      h('div', { class: 'pl-add' }, h('button', { class: 'btn small primary', type: 'button', text: '+ New song', onclick: () => this.newSong() })));
+  }
+
+  newSong() {
+    const lib = library();
+    if (lib.songs.length >= LIB_LIMITS.songs) { toast(`The library can hold ${LIB_LIMITS.songs} songs.`); return; }
+    const s = cleanSong({ title: '', text: '' });
+    lib.songs.push(s);
+    this.saveLib();
+    this.leftTab = 'library';
+    this.libSel = s.id;
+    this.editSong = s.id;
+    this.renderLeft();
+    this.renderSlides();
+    setTimeout(() => document.getElementById('sgText')?.focus(), 30);
+  }
+
+  addSongToPlan(songId) {
+    if (this.plan.items.length >= PLAN_LIMITS.items) { toast(`The plan can hold ${PLAN_LIMITS.items} items.`); return; }
+    const it = { id: itemId(), type: 'song', title: '', text: '', songId, bg: null };
+    const at = this.plan.items.findIndex((x) => x.id === this.sel);
+    this.plan.items.splice(at < 0 ? this.plan.items.length : at + 1, 0, it);
+    this.sel = it.id;
+    this.save();
+    toast(`Added “${(songById(songId)?.title || 'song').slice(0, 40)}” to the service plan.`, 'Show plan', () => this.setLeft('plan'));
+    if (this.leftTab === 'library') this.renderLeft(); else { this.renderPlan(); this.renderSlides(); }
+    this.updateNext();
+  }
+
+  deleteSong(id) {
+    const lib = library();
+    const before = JSON.parse(JSON.stringify(lib));
+    const planBefore = JSON.parse(JSON.stringify(this.plan));
+    const s = songById(id);
+    lib.songs = lib.songs.filter((x) => x.id !== id);
+    this.plan.items = this.plan.items.filter((x) => x.songId !== id);
+    if (this.live.itemId && !this.item(this.live.itemId)) this.live = { itemId: null, idx: -1 };
+    this.editSong = null;
+    this.libSel = null;
+    this.saveLib(); this.save();
+    this.renderLeft(); this.renderSlides(); this.send();
+    toast(`Deleted “${(s?.title || 'song').slice(0, 30)}” from the library.`, 'Undo', () => {
+      setLibrary(before); this.plan = cleanPlan(planBefore); this.save(); this.libSel = id; this.renderLeft(); this.renderSlides(); this.send();
+    });
+  }
+
+  updateBackupNote() {
+    const t = library().settings.lastBackup;
+    this.backupNote.textContent = t ? 'Last backup: ' + new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(t)) : 'No backup yet. Save one now and then, just in case.';
   }
 
   lookPanel() {
@@ -178,6 +304,20 @@ export class Presenter {
     );
   }
 
+  licensePanel() {
+    const st = library().settings;
+    const lic = h('input', { class: 'input', id: 'ccliLic', type: 'text', inputmode: 'numeric', maxlength: LIB_LIMITS.license, placeholder: 'Your church license number', value: st.license });
+    lic.addEventListener('input', () => { st.license = lic.value.replace(/[^0-9A-Za-z-]/g, ''); this.saveLib(); this.send(); });
+    return h('details', { class: 'look' },
+      h('summary', { text: 'Song credits (CCLI)' }),
+      h('p', { class: 'hint', text: 'If your church has a CCLI license, type its number here. Each song then shows a small credit line with its writers, copyright, and your license number.' }),
+      h('div', { class: 'row' }, h('label', { for: 'ccliLic', text: 'License #' }), lic),
+      selectRow('Show credits on', {
+        options: [{ value: 'first', label: 'First slide of each song' }, { value: 'last', label: 'Last slide of each song' }, { value: 'off', label: "Don't show" }],
+        get: () => st.credits, set: (v) => { st.credits = v; this.saveLib(); this.send(); this.renderSlides(); },
+      }));
+  }
+
   // ---------------------------------------------------------------- plan list
   renderPlan() {
     this.planList.textContent = '';
@@ -191,7 +331,7 @@ export class Presenter {
       const row = h('div', { class: 'pl-item' + (it.id === this.sel ? ' on' : '') + (isLive ? ' live' : ''), role: 'listitem' },
         h('button', { class: 'pl-main', type: 'button', onclick: () => { this.sel = it.id; this.editing = null; this.renderPlan(); this.renderSlides(); } },
           h('span', { class: 'pl-icon', text: it.type === 'song' ? '♪' : '¶', 'aria-hidden': 'true' }),
-          h('span', { class: 'pl-txt' }, h('b', { text: it.title || (it.type === 'song' ? 'Untitled song' : 'Untitled words') }), h('small', { text: `${n} slide${n === 1 ? '' : 's'}${isLive ? ' · live now' : ''}` }))),
+          h('span', { class: 'pl-txt' }, h('b', { text: itemTitle(it) }), h('small', { text: `${n} slide${n === 1 ? '' : 's'}${isLive ? ' · live now' : ''}` }))),
         h('span', { class: 'pl-move' },
           h('button', { class: 'btn small ghost icon', type: 'button', title: 'Move up', 'aria-label': 'Move up', disabled: i === 0, onclick: () => this.moveItem(i, -1), text: '↑' }),
           h('button', { class: 'btn small ghost icon', type: 'button', title: 'Move down', 'aria-label': 'Move down', disabled: i === this.plan.items.length - 1, onclick: () => this.moveItem(i, 1), text: '↓' })));
@@ -200,6 +340,11 @@ export class Presenter {
   }
 
   addItem(type) {
+    if (type === 'song') {
+      this.setLeft('library');
+      toast(library().songs.length ? 'Pick a song and press + to add it, or make a new one.' : 'Make your first song with + New song.');
+      return;
+    }
     if (this.plan.items.length >= PLAN_LIMITS.items) { toast(`The plan can hold ${PLAN_LIMITS.items} items.`); return; }
     const it = { id: itemId(), type, title: '', text: '' };
     const at = this.plan.items.findIndex((x) => x.id === this.sel);
@@ -232,13 +377,15 @@ export class Presenter {
     this.save();
     this.renderPlan();
     this.renderSlides();
-    toast(`Removed “${(it.title || 'item').slice(0, 30)}”.`, 'Undo', () => { this.plan.items = before; this.sel = id; this.save(); this.renderPlan(); this.renderSlides(); });
+    toast(`Removed “${itemTitle(it).slice(0, 30)}” from the plan.`, 'Undo', () => { this.plan.items = before; this.sel = id; this.save(); this.renderPlan(); this.renderSlides(); });
   }
 
   // ---------------------------------------------------------------- slides (middle)
   renderSlides() {
     const box = this.slidesBox;
     box.textContent = '';
+    if (this.editSong) { this.renderSongEditor(songById(this.editSong)); return; }
+    if (this.leftTab === 'library') { this.renderLibrarySong(songById(this.libSel)); return; }
     const it = this.item();
     if (!it) {
       box.append(h('div', { class: 'sl-empty' }, h('h2', { text: 'Pick something from your plan' }), h('p', { text: 'Or add a song or some words on the left.' })));
@@ -246,24 +393,25 @@ export class Presenter {
     }
     if (this.editing === it.id) { this.renderEditor(it); return; }
     const slides = slidesFor(it);
+    const song = songFor(it);
     box.append(h('div', { class: 'col-head' },
-      h('h2', { text: it.title || 'Untitled' }),
+      h('h2', { text: itemTitle(it) }),
       h('span', { class: 'spacer' }),
-      h('button', { class: 'btn small', type: 'button', text: 'Edit words', onclick: () => { this.editing = it.id; this.renderSlides(); } })));
+      h('button', { class: 'btn small ghost danger', type: 'button', text: 'Remove from plan', onclick: () => this.removeItem(it.id) }),
+      it.type === 'song'
+        ? (song ? h('button', { class: 'btn small', type: 'button', text: 'Edit song', onclick: () => { this.editSong = song.id; this.renderSlides(); } }) : null)
+        : h('button', { class: 'btn small', type: 'button', text: 'Edit words', onclick: () => { this.editing = it.id; this.renderSlides(); } })));
+    if (it.type === 'song' && !song) {
+      box.append(h('div', { class: 'empty-state', text: 'This song was deleted from your library. Remove it from the plan, or open a backup that has it.' }));
+      return;
+    }
     if (!slides.length) {
-      box.append(h('div', { class: 'empty-state', text: 'No words yet. Press Edit words to add them.' }));
+      box.append(h('div', { class: 'empty-state', text: 'No words yet. Press Edit to add them.' }));
       return;
     }
     box.append(this.itemLook(it));
     box.append(h('p', { class: 'hint', text: 'Click a slide to show it on the projector.' }));
-    const grid = h('div', { class: 'sl-grid' });
-    const look = lookFor(this.plan, it);
-    slides.forEach((s, i) => {
-      grid.append(h('button', { class: 'sl-card', type: 'button', 'data-i': i, style: { background: `linear-gradient(160deg, ${look.c1}66, ${look.base} 72%)` }, onclick: () => this.goLive(it.id, i), 'aria-label': `Show slide ${i + 1}${s.label ? ', ' + s.label : ''}` },
-        h('span', { class: 'sl-num', text: String(i + 1) + (s.label ? ' · ' + s.label : '') }),
-        h('span', { class: 'sl-text', text: s.text })));
-    });
-    box.append(grid);
+    box.append(this.slideGrid(slides, lookFor(this.plan, it), (i) => this.goLive(it.id, i)));
     this.markLive();
   }
 
@@ -295,6 +443,117 @@ export class Presenter {
     return h('div', { class: 'item-look' }, bg, colors, h('div', { class: 'btn-row' }, all));
   }
 
+  // A song picked in the library: its slides, and buttons to add or edit it.
+  renderLibrarySong(song) {
+    const box = this.slidesBox;
+    if (!song) {
+      box.append(h('div', { class: 'sl-empty' }, h('h2', { text: 'Your song library' }), h('p', { text: 'Pick a song on the left to see its slides, or press + New song.' })));
+      return;
+    }
+    const slides = songSlides(song);
+    box.append(
+      h('div', { class: 'col-head' }, h('h2', { text: song.title || 'Untitled song' }), h('span', { class: 'spacer' }),
+        h('button', { class: 'btn small', type: 'button', text: 'Edit song', onclick: () => { this.editSong = song.id; this.renderSlides(); } }),
+        h('button', { class: 'btn small primary', type: 'button', text: '+ Add to service plan', onclick: () => this.addSongToPlan(song.id) })),
+      h('p', { class: 'hint', text: song.author || ' ' }),
+      this.slideGrid(slides, this.plan.look, null),
+    );
+  }
+
+  slideGrid(slides, look, onPick) {
+    if (!slides.length) return h('div', { class: 'empty-state', text: 'No words yet.' });
+    const grid = h('div', { class: 'sl-grid' + (onPick ? '' : ' static') });
+    slides.forEach((s, i) => {
+      grid.append(h(onPick ? 'button' : 'div', { class: 'sl-card', type: onPick ? 'button' : undefined, 'data-i': i, style: { background: `linear-gradient(160deg, ${look.c1}66, ${look.base} 72%)` }, onclick: onPick ? () => onPick(i) : undefined },
+        h('span', { class: 'sl-num', text: String(i + 1) + (s.label ? ' · ' + s.label : '') }),
+        h('span', { class: 'sl-text', text: s.text }),
+        s.credit ? h('span', { class: 'sl-credit', text: 'Credit line' }) : null));
+    });
+    return grid;
+  }
+
+  // Add or change a song in the library. Paste the whole song and it makes the slides.
+  renderSongEditor(song) {
+    const box = this.slidesBox;
+    if (!song) { this.editSong = null; this.renderSlides(); return; }
+    const field = (id, label, key, max, ph) => {
+      const i = h('input', { class: 'input', id, type: 'text', maxlength: max, placeholder: ph });
+      i.value = song[key];
+      i.addEventListener('input', () => { song[key] = key === 'ccli' ? i.value.replace(/[^0-9]/g, '') : i.value; changed(); });
+      return [h('div', { class: 'row stack' }, h('label', { for: id, text: label }), i), i];
+    };
+    const [titleRow, titleIn] = field('sgTitle', 'Song name', 'title', LIB_LIMITS.title, 'Song name');
+    const [authRow, authIn] = field('sgAuthor', 'Writers', 'author', LIB_LIMITS.meta, 'Who wrote it');
+    const [copyRow, copyIn] = field('sgCopy', 'Copyright', 'copyright', LIB_LIMITS.meta, 'Like © 2020 Song Company');
+    const [ccliRow, ccliIn] = field('sgCcli', 'CCLI song #', 'ccli', 20, 'Optional');
+    const text = h('textarea', { class: 'input lyrics', id: 'sgText', rows: 14, maxlength: LIB_LIMITS.text,
+      placeholder: 'Paste the whole song here.\n\nLeave a blank line between parts.\nWrite Verse 1, Chorus, or Bridge on its own line to label a part.\n\nIf you paste from SongSelect, the song name, writers, and copyright fill in by themselves.' });
+    text.value = song.text;
+    const preview = h('div', { class: 'sg-preview' });
+    const count = h('b', { class: 'sg-count' });
+    const changed = () => {
+      this.saveLib();
+      const slides = songSlides(song);
+      count.textContent = `${slides.length} slide${slides.length === 1 ? '' : 's'}`;
+      preview.replaceChildren(this.slideGrid(slides, this.plan.look, null));
+      this.updateNext();
+      const live = this.item(this.live.itemId);
+      if (live && live.songId === song.id) this.send();
+    };
+    text.addEventListener('input', () => { song.text = text.value; changed(); });
+    text.addEventListener('paste', (e) => {
+      const raw = e.clipboardData?.getData('text');
+      if (!raw || text.value.trim()) return; // only clean up a fresh paste into an empty box
+      e.preventDefault();
+      const f = parsePasted(raw);
+      text.value = song.text = f.text;
+      const filled = [];
+      if (f.title && !song.title) { song.title = titleIn.value = f.title; filled.push('name'); }
+      if (f.author && !song.author) { song.author = authIn.value = f.author; filled.push('writers'); }
+      if (f.copyright && !song.copyright) { song.copyright = copyIn.value = f.copyright; filled.push('copyright'); }
+      if (f.ccli && !song.ccli) { song.ccli = ccliIn.value = f.ccli; filled.push('CCLI song #'); }
+      if (f.license && !library().settings.license) { library().settings.license = f.license; const li = document.getElementById('ccliLic'); if (li) li.value = f.license; filled.push('license #'); }
+      changed();
+      if (filled.length) toast(`Filled in the ${filled.join(', ')} for you. Check that they look right.`);
+    });
+    const breakBtn = h('button', { class: 'btn small', type: 'button', text: 'Start a new slide here', title: 'Puts a blank line where your cursor is',
+      onclick: () => {
+        const p = text.selectionStart ?? text.value.length;
+        const before = text.value.slice(0, p).replace(/\s+$/, ''), after = text.value.slice(p).replace(/^\s+/, '');
+        text.value = song.text = before + '\n\n' + after;
+        text.focus();
+        text.selectionStart = text.selectionEnd = before.length + 2;
+        changed();
+      } });
+    const linesSeg = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Lines on each slide' },
+      ...[2, 3, 4, 5, 6].map((n) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(song.lines === n), text: String(n),
+        onclick: (e) => { song.lines = n; e.currentTarget.parentElement.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b === e.currentTarget))); changed(); } })));
+    const modeSeg = h('div', { class: 'seg full', role: 'radiogroup', 'aria-label': 'How slides are made' },
+      ...[['auto', 'Make the slides for me'], ['manual', "I'll set the breaks"]].map(([v, l]) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(song.split === v), text: l,
+        onclick: () => { song.split = v; changed(); this.renderSlides(); } })));
+    const inPlan = this.plan.items.filter((x) => x.songId === song.id).length;
+    box.append(
+      h('div', { class: 'col-head' }, h('h2', { text: song.title ? 'Edit song' : 'New song' }), h('span', { class: 'spacer' }),
+        h('button', { class: 'btn small ghost danger', type: 'button', text: 'Delete from library', onclick: () => this.deleteSong(song.id) }),
+        this.leftTab === 'library' ? h('button', { class: 'btn small', type: 'button', text: '+ Add to service plan', onclick: () => this.addSongToPlan(song.id) }) : null,
+        h('button', { class: 'btn small primary', type: 'button', text: 'Done', onclick: () => this.closeSongEditor(song) })),
+      h('p', { class: 'hint', text: inPlan ? 'Saved as you type. Changes update this song everywhere it is used.' : 'Saved as you type.' }),
+      h('div', { class: 'sg-grid' },
+        h('div', { class: 'sg-left' },
+          titleRow, h('div', { class: 'pair' }, authRow, ccliRow), copyRow,
+          h('div', { class: 'row stack' }, h('label', { for: 'sgText', text: 'Words' }), text),
+          h('div', { class: 'btn-row' }, breakBtn)),
+        h('div', { class: 'sg-right' },
+          h('div', { class: 'row stack' }, h('span', { class: 'lab', text: 'Slides' }), modeSeg),
+          song.split === 'auto'
+            ? h('div', { class: 'row' }, h('span', { class: 'lab', text: 'Lines per slide' }), linesSeg)
+            : h('p', { class: 'hint', text: 'Each blank line in the words starts a new slide, exactly where you put it.' }),
+          h('div', { class: 'sg-count-row' }, count, h('span', { class: 'hint', text: 'Here is how it will look:' })),
+          preview)),
+    );
+    changed();
+  }
+
   renderEditor(it) {
     const box = this.slidesBox;
     const isSong = it.type === 'song';
@@ -322,6 +581,7 @@ export class Presenter {
   }
 
   markLive() {
+    if (this.leftTab !== 'plan' || this.editSong) { if (this.leftTab === 'plan') this.renderPlan(); return; }
     this.slidesBox.querySelectorAll('.sl-card').forEach((c) => {
       const on = this.sel === this.live.itemId && Number(c.dataset.i) === this.live.idx;
       c.classList.toggle('live', on);
@@ -338,14 +598,14 @@ export class Presenter {
     if (!next && this.live.itemId) {
       const items = this.plan.items;
       const k = items.findIndex((x) => x.id === this.live.itemId) + 1;
-      if (items[k]) { next = slidesFor(items[k])[0]; note = items[k].title || ''; nextItem = items[k]; }
+      if (items[k]) { next = slidesFor(items[k])[0]; note = itemTitle(items[k]); nextItem = items[k]; }
     }
     if (!this.live.itemId) { nextItem = this.item(); next = slidesFor(nextItem)[0]; }
     this.nextView.setLook(lookFor(this.plan, nextItem));
-    this.nextView.show({ text: next ? next.text : '' });
+    this.nextView.show({ text: next ? next.text : '', credit: next ? next.credit : '' });
     this.nextLabel.textContent = next ? (note ? 'Starts ' + note : next.label || '') : 'End of plan';
     const it = this.item(this.live.itemId);
-    this.liveLabel.textContent = this.black ? 'Black screen is on' : this.clear ? 'Words are cleared' : it ? `${it.title || 'Untitled'} · ${this.live.idx + 1} of ${slides.length}` : 'Nothing showing yet';
+    this.liveLabel.textContent = this.black ? 'Black screen is on' : this.clear ? 'Words are cleared' : it ? `${itemTitle(it)} · ${this.live.idx + 1} of ${slides.length}` : 'Nothing showing yet';
   }
 
   updateButtons() {
@@ -357,8 +617,13 @@ export class Presenter {
 
   // ---------------------------------------------------------------- backup file
   exportPlan() {
-    const blob = new Blob([JSON.stringify(this.plan, null, 2)], { type: 'application/json' });
-    const a = h('a', { href: URL.createObjectURL(blob), download: 'kairos-worship-plan.json' });
+    const data = { kind: 'kairos-backup', v: 1, saved: new Date().toISOString(), library: library(), plan: this.plan };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const day = new Date().toISOString().slice(0, 10);
+    const a = h('a', { href: URL.createObjectURL(blob), download: `kairos-backup-${day}.json` });
+    library().settings.lastBackup = Date.now();
+    saveLibrary();
+    this.updateBackupNote();
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
     toast('Backup file saved. Keep it somewhere safe, like a USB drive or cloud folder.');
@@ -369,15 +634,29 @@ export class Presenter {
     input.onchange = async () => {
       const f = input.files[0];
       if (!f) return;
-      if (f.size > 600000) { toast('That file is too big to be a Kairos backup.'); return; }
+      if (f.size > 9000000) { toast('That file is too big to be a Kairos backup.'); return; }
       try {
         const prev = this.plan;
-        this.plan = cleanPlan(JSON.parse(await f.text()));
+        const prevLib = JSON.parse(JSON.stringify(library()));
+        const data = JSON.parse(await f.text());
+        if (data && data.kind === 'kairos-backup') {
+          // Songs from the file are added to the ones already here (same song = replaced).
+          const incoming = cleanLibrary(data.library);
+          const lib = library();
+          for (const s of incoming.songs) {
+            const i = lib.songs.findIndex((x) => x.id === s.id);
+            if (i >= 0) lib.songs[i] = s; else lib.songs.push(s);
+          }
+          if (incoming.settings.license && !lib.settings.license) lib.settings.license = incoming.settings.license;
+          saveLibrary();
+          this.plan = cleanPlan(data.plan);
+        } else this.plan = cleanPlan(data);
+        migratePlan(this.plan);
         this.sel = this.plan.items[0]?.id || null;
         this.live = { itemId: null, idx: -1 };
         this.save();
         this.build();
-        toast(`Opened ${this.plan.items.length} items.`, 'Undo', () => { this.plan = prev; this.save(); this.build(); });
+        toast(`Opened ${library().songs.length} songs and a plan with ${this.plan.items.length} items.`, 'Undo', () => { setLibrary(prevLib); this.plan = prev; this.save(); this.build(); });
       } catch { toast("That file didn't open. Make sure it's a Kairos backup file."); }
     };
     input.click();
@@ -427,7 +706,7 @@ export class Projector {
         const key = JSON.stringify(look);
         if (key !== this.lookKey) { this.lookKey = key; this.view.setLook(look); }
         document.documentElement.classList.toggle('see-through', look.clear);
-        this.view.show({ text: typeof d.text === 'string' ? d.text.slice(0, 2000) : '', black: !!d.black, clear: !!d.clear });
+        this.view.show({ text: typeof d.text === 'string' ? d.text.slice(0, 2000) : '', credit: typeof d.credit === 'string' ? d.credit.slice(0, 600) : '', black: !!d.black, clear: !!d.clear });
       };
       this.chan.postMessage({ type: 'hello' });
     }
