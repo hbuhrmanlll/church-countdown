@@ -5,6 +5,7 @@ import {
 } from './config.js';
 import { Stage, Clock, unlockAudio, playChime } from './render.js';
 import { renderStill, hexToRgb } from './scenes.js';
+import { mediaPicker } from './mediaui.js';
 import { TEMPLATES } from './templates.js';
 import qrcode from './vendor/qrcode.js';
 import { h, group, rangeRow, colorRow, selectRow, seg, segRow, switchRow, textRow, row, contrast } from './ui.js';
@@ -21,8 +22,9 @@ const fontOptions = [
 // Backgrounds grouped the same way as the Background tab.
 export const sceneGroups = (extra = []) => [
   ...extra,
+  { group: 'Your own', items: [{ value: 'photo', label: 'My picture or video' }] },
   { group: 'Still (no motion)', items: SCENE_LIST.filter((x) => x.feel === 'Still').map((x) => ({ value: x.id, label: x.name })) },
-  { group: 'Calm and classic', items: SCENE_LIST.filter((x) => x.feel !== 'Still' && x.feel !== 'Epic').map((x) => ({ value: x.id, label: x.name })) },
+  { group: 'Calm and classic', items: SCENE_LIST.filter((x) => !['Still', 'Epic', 'Yours'].includes(x.feel)).map((x) => ({ value: x.id, label: x.name })) },
   { group: 'Epic', items: SCENE_LIST.filter((x) => x.feel === 'Epic').map((x) => ({ value: x.id, label: x.name })) },
 ];
 const weightName = { 300: 'Light', 400: 'Regular', 500: 'Medium', 600: 'Semibold', 700: 'Bold', 800: 'Extra bold', 900: 'Black' };
@@ -737,7 +739,7 @@ export class Editor {
       get: () => (s.bg ? s.bg.scene : ''),
       set: (v) => {
         if (!v) s.bg = null;
-        else s.bg = { scene: v, palette: (s.bg || main).palette, base: (s.bg || main).base, c1: (s.bg || main).c1, c2: (s.bg || main).c2, c3: (s.bg || main).c3 };
+        else s.bg = { scene: v, palette: (s.bg || main).palette, base: (s.bg || main).base, c1: (s.bg || main).c1, c2: (s.bg || main).c2, c3: (s.bg || main).c3, media: (s.bg || main).media || '' };
         this.commit(true, true);
       },
     });
@@ -764,7 +766,10 @@ export class Editor {
       this.commit(true, true);
       this.flashHintUndo('All slides now come in the same way.', prev);
     } });
-    return h('div', { class: 'slide-look' }, bgSel, colors, anim, h('div', { class: 'btn-row' }, allBg, allAnim));
+    const pick = s.bg && s.bg.scene === 'photo'
+      ? mediaPicker({ get: () => s.bg.media, set: (id) => { s.bg.media = id; this.commit(true); } })
+      : null;
+    return h('div', { class: 'slide-look' }, bgSel, pick, pick ? null : colors, anim, h('div', { class: 'btn-row' }, allBg, allAnim));
   }
 
   // Show the open slide coming in again, so you can see its animation.
@@ -845,6 +850,7 @@ export class Editor {
     const epicCards = h('div', { class: 'cards' });
     const stillCards = h('div', { class: 'cards' });
     for (const s of SCENE_LIST) {
+      if (s.feel === 'Yours') continue;
       const cv = h('canvas', { width: 192, height: 108, 'aria-hidden': 'true' });
       const card = h('button', { class: 'card', type: 'button', 'aria-pressed': String(bg.scene === s.id), 'aria-label': `${s.name}, ${s.feel}` },
         h('span', { class: 'thumb' }, cv),
@@ -860,7 +866,14 @@ export class Editor {
         : 'Turn this on to put the countdown on top of your own video in OBS or other streaming tools.' }),
     ));
     if (bg.clear) return;
+    const mine = mediaPicker({ get: () => (bg.scene === 'photo' ? bg.media : ''), set: (id) => {
+      bg.media = id;
+      if (id) bg.scene = 'photo';
+      else if (bg.scene === 'photo') bg.scene = 'none';
+      this.commit(true, true);
+    } });
     pane.append(
+      group('Your own picture or video', bg.scene === 'photo' ? 'Showing your own background. Pick another below to change it.' : 'Use a photo, graphic, or motion video from your computer.', mine),
       group('Epic', 'Big and bold. Made to grab the room and look great on a livestream.', epicCards),
       group('Calm and classic', 'Softer motion that sits quietly behind your words.', cards),
       group('Still', 'No motion at all. Easiest to read, and easy on older computers.', stillCards),

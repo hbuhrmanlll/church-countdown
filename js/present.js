@@ -3,11 +3,13 @@
 import { h, selectRow } from './ui.js';
 import { FONTS, PALETTES, ANIMS } from './config.js';
 import { sceneGroups, loadDraft } from './editor.js';
+import { mediaPicker, chooseFile } from './mediaui.js';
+import { mediaUrl, mediaInfo } from './media.js';
 import { Stage, Clock, unlockAudio, playChime } from './render.js';
 import { sanitize } from './config.js';
 import {
   CHANNEL, PLAN_LIMITS, LIB_LIMITS, LiveView, slidesFor, loadPlan, savePlan, cleanPlan, itemId, lookFor,
-  library, setLibrary, saveLibrary, songById, songFor, itemTitle, songSlides, cleanSong, cleanLibrary, migratePlan, parsePasted,
+  library, setLibrary, saveLibrary, songById, songFor, itemTitle, isVideoItem, youtubeId, youtubeStart, songSlides, cleanSong, cleanLibrary, migratePlan, parsePasted,
 } from './live.js';
 
 const toast = (text, action, onAction) => window.dispatchEvent(new CustomEvent('kairos:toast', { detail: { text, action, onAction } }));
@@ -33,7 +35,15 @@ export class Presenter {
     this.clear = false;
     this.editing = null;
     this.chan = 'BroadcastChannel' in window ? new BroadcastChannel(CHANNEL) : null;
-    if (this.chan) this.chan.onmessage = (e) => { if (e.data && e.data.type === 'hello') this.send(); };
+    this.vPlaying = false;
+    this.vSeq = 0;
+    this.vStatus = null;
+    if (this.chan) this.chan.onmessage = (e) => {
+      const d = e.data;
+      if (!d) return;
+      if (d.type === 'hello') this.send();
+      else if (d.type === 'vstatus') { this.vStatus = d; this.updateMonNote(); this.updateVideoStatus(); }
+    };
     this.build();
     this.keys = (e) => this.onKey(e);
     document.addEventListener('keydown', this.keys);
@@ -47,7 +57,11 @@ export class Presenter {
 
   state() {
     const s = this.liveSlide();
-    return { type: 'state', screen: this.screen, text: s ? s.text : '', credit: (s && s.credit) || '', black: this.black, clear: this.clear, look: lookFor(this.plan, this.item(this.live.itemId)) };
+    const lit = this.item(this.live.itemId);
+    const video = isVideoItem(lit) && (lit.media || lit.yt)
+      ? { kind: lit.type === 'youtube' ? 'yt' : 'file', ref: lit.type === 'youtube' ? lit.yt : lit.media, start: lit.start || 0, loop: !!lit.loop, playing: this.vPlaying, seq: this.vSeq }
+      : null;
+    return { type: 'state', screen: this.screen, video, text: s ? s.text : '', credit: (s && s.credit) || '', black: this.black, clear: this.clear, look: lookFor(this.plan, this.item(this.live.itemId)) };
   }
 
   saveLib() {
@@ -60,6 +74,7 @@ export class Presenter {
     try { this.chan?.postMessage(st); } catch { /* window closed */ }
     this.liveView.setLook(st.look);
     this.liveView.show(st);
+    this.updateMonNote();
     this.updateNext();
     this.updateButtons();
   }
@@ -73,6 +88,7 @@ export class Presenter {
     const n = slidesFor(this.item(itemId)).length;
     if (!n) return;
     if (this.screen !== 'words') { this.screen = 'words'; this.syncScreen(); }
+    if (isVideoItem(this.item(itemId)) && itemId !== this.live.itemId) { this.vPlaying = true; this.vSeq++; this.vStatus = null; }
     this.live = { itemId, idx: Math.max(0, Math.min(n - 1, idx)) };
     this.clear = false;
     this.send();
@@ -111,9 +127,21 @@ export class Presenter {
   }
 
   // Shows "Countdown · 12:34 left" on the monitor while the countdown is on screen.
+  updateMonNote() {
+    if (this.screen === 'countdown') return;
+    const it = this.item(this.live.itemId);
+    if (!isVideoItem(it)) { this.cdNote.hidden = true; return; }
+    const st = this.vStatus;
+    const fmt = (x) => { x = Math.max(0, Math.floor(x || 0)); return Math.floor(x / 60) + ':' + String(x % 60).padStart(2, '0'); };
+    this.cdNote.replaceChildren(h('b', { text: (this.vPlaying ? '▶ Playing: ' : '❚❚ Paused: ') + itemTitle(it) }),
+      h('span', { text: st && st.dur ? `${fmt(st.t)} / ${fmt(st.dur)}` : st && st.err ? '' : '…' }),
+      h('small', { text: st && st.err ? st.err : 'Press P to play or pause.' }));
+    this.cdNote.hidden = false;
+  }
+
   tickCountdown() {
     clearInterval(this.cdT);
-    if (this.screen !== 'countdown') { this.cdNote.hidden = true; return; }
+    if (this.screen !== 'countdown') { this.cdNote.hidden = true; this.updateMonNote(); return; }
     const clock = new Clock();
     const draw = () => {
       const cfg = loadDraft() || sanitize({});
@@ -129,6 +157,17 @@ export class Presenter {
     this.cdT = setInterval(draw, 1000);
   }
 
+  // Video on the projector: play, pause, start over.
+  videoCmd(cmd, it) {
+    if (it && this.live.itemId !== it.id) { this.goLive(it.id, 0); this.renderSlides(); return; }
+    if (cmd === 'play') this.vPlaying = true;
+    else if (cmd === 'pause') this.vPlaying = false;
+    else if (cmd === 'toggle') this.vPlaying = !this.vPlaying;
+    else if (cmd === 'restart') { this.vSeq++; this.vPlaying = true; }
+    this.send();
+    this.updateVideoStatus();
+  }
+
   toggleBlack() { this.black = !this.black; this.send(); }
   toggleClear() { this.clear = !this.clear; this.send(); }
 
@@ -141,6 +180,7 @@ export class Presenter {
     else if (k === 'ArrowLeft' || k === 'ArrowUp' || k === 'PageUp') { e.preventDefault(); this.step(-1); }
     else if (k.toLowerCase() === 'b') { e.preventDefault(); this.toggleBlack(); }
     else if (k.toLowerCase() === 'c') { e.preventDefault(); this.toggleClear(); }
+    else if (k.toLowerCase() === 'p' && isVideoItem(this.item(this.live.itemId))) { e.preventDefault(); this.videoCmd('toggle'); }
   }
 
   // ---------------------------------------------------------------- projector window
@@ -249,7 +289,8 @@ export class Presenter {
       body.append(this.planList,
         h('div', { class: 'pl-add' },
           h('button', { class: 'btn small', type: 'button', text: '+ Song', onclick: () => this.addItem('song') }),
-          h('button', { class: 'btn small', type: 'button', text: '+ Words', onclick: () => this.addItem('text') })));
+          h('button', { class: 'btn small', type: 'button', text: '+ Words', onclick: () => this.addItem('text') }),
+          h('button', { class: 'btn small', type: 'button', text: '+ Video', onclick: () => this.addItem('video') })));
       this.renderPlan();
     } else this.renderLibrary(body);
   }
@@ -334,10 +375,12 @@ export class Presenter {
     const L = this.plan.look;
     const apply = () => { this.save(); this.send(); this.renderSlides(); };
     const pal = PALETTES.map((p) => ({ value: p.id, label: p.name }));
+    const pickWrap = h('div', { hidden: L.scene !== 'photo' }, mediaPicker({ get: () => L.media, set: (id) => { L.media = id; apply(); } }));
     return h('details', { class: 'look' },
       h('summary', { text: 'Background and words look' }),
       h('p', { class: 'hint', text: 'This is the look for everything in your plan. Any song can have its own background too.' }),
-      selectRow('Background', { options: sceneGroups(), get: () => L.scene, set: (v) => { L.scene = v; apply(); } }),
+      selectRow('Background', { options: sceneGroups(), get: () => L.scene, set: (v) => { L.scene = v; pickWrap.hidden = v !== 'photo'; apply(); } }),
+      pickWrap,
       selectRow('Colors', { options: pal, get: () => L.palette, set: (v) => { const p = PALETTES.find((x) => x.id === v); Object.assign(L, { palette: p.id, base: p.base, c1: p.c1, c2: p.c2, c3: p.c3 }); apply(); } }),
       selectRow('Font', { options: fontOptions, get: () => L.font, set: (v) => { L.font = v; apply(); } }),
       selectRow('Words come in', { options: ANIMS.map((a) => ({ value: a.id, label: a.name })), get: () => L.anim, set: (v) => { L.anim = v; apply(); } }),
@@ -373,7 +416,7 @@ export class Presenter {
       const isLive = it.id === this.live.itemId;
       const row = h('div', { class: 'pl-item' + (it.id === this.sel ? ' on' : '') + (isLive ? ' live' : ''), role: 'listitem' },
         h('button', { class: 'pl-main', type: 'button', onclick: () => { this.sel = it.id; this.editing = null; this.renderPlan(); this.renderSlides(); } },
-          h('span', { class: 'pl-icon', text: it.type === 'song' ? '♪' : '¶', 'aria-hidden': 'true' }),
+          h('span', { class: 'pl-icon', text: it.type === 'song' ? '♪' : isVideoItem(it) ? '▶' : '¶', 'aria-hidden': 'true' }),
           h('span', { class: 'pl-txt' }, h('b', { text: itemTitle(it) }), h('small', { text: `${n} slide${n === 1 ? '' : 's'}${isLive ? ' · on screen' : ''}` }))),
         h('span', { class: 'pl-move' },
           h('button', { class: 'btn small ghost icon', type: 'button', title: 'Move up', 'aria-label': 'Move up', disabled: i === 0, onclick: () => this.moveItem(i, -1), text: '↑' }),
@@ -389,11 +432,11 @@ export class Presenter {
       return;
     }
     if (this.plan.items.length >= PLAN_LIMITS.items) { toast(`The plan can hold ${PLAN_LIMITS.items} items.`); return; }
-    const it = { id: itemId(), type, title: '', text: '' };
+    const it = { id: itemId(), type, title: '', text: '', media: '', yt: '', start: 0, loop: false, bg: null };
     const at = this.plan.items.findIndex((x) => x.id === this.sel);
     this.plan.items.splice(at < 0 ? this.plan.items.length : at + 1, 0, it);
     this.sel = it.id;
-    this.editing = it.id;
+    this.editing = type === 'video' ? null : it.id;
     this.save();
     this.renderPlan();
     this.renderSlides();
@@ -435,6 +478,7 @@ export class Presenter {
       return;
     }
     if (this.editing === it.id) { this.renderEditor(it); return; }
+    if (isVideoItem(it)) { this.renderVideoItem(it); return; }
     const slides = slidesFor(it);
     const song = songFor(it);
     box.append(h('div', { class: 'col-head' },
@@ -458,6 +502,69 @@ export class Presenter {
     this.markLive();
   }
 
+  // A video in the plan: a file saved on this computer, or a YouTube link.
+  renderVideoItem(it) {
+    const box = this.slidesBox;
+    const changed = () => { this.save(); this.renderPlan(); if (this.live.itemId === it.id) this.send(); else this.updateNext(); refreshCtl?.(); };
+    let refreshCtl = null;
+    const title = h('input', { class: 'input', id: 'itTitle', type: 'text', maxlength: PLAN_LIMITS.title, placeholder: it.type === 'youtube' ? 'YouTube video' : 'Video name', value: it.title });
+    title.addEventListener('input', () => { it.title = title.value; changed(); });
+    const srcSeg = h('div', { class: 'seg full', role: 'radiogroup', 'aria-label': 'Where the video comes from' },
+      ...[['video', 'Video file'], ['youtube', 'YouTube link']].map(([v, l]) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(it.type === v), text: l,
+        onclick: () => { if (it.type !== v) { it.type = v; changed(); this.renderSlides(); } } })));
+    let source;
+    if (it.type === 'video') {
+      source = h('div', {},
+        mediaPicker({ kinds: ['video'], get: () => it.media, set: async (id) => {
+          it.media = id;
+          if (id && !it.title) { const m = await mediaInfo(id); it.title = m ? m.name : ''; title.value = it.title; }
+          changed();
+        } }),
+        h('label', { class: 'switch' }, h('span', { text: 'Play it over and over (loop)' }), checkbox(it.loop, (v) => { it.loop = v; changed(); })));
+    } else {
+      const url = h('input', { class: 'input', id: 'ytUrl', type: 'url', inputmode: 'url', placeholder: 'Paste the YouTube link here', value: it.yt ? `https://youtu.be/${it.yt}${it.start ? '?t=' + it.start : ''}` : '' });
+      const thumb = h('div', { class: 'yt-thumb' });
+      const showThumb = () => { thumb.replaceChildren(it.yt ? h('img', { src: `https://i.ytimg.com/vi/${it.yt}/hqdefault.jpg`, alt: 'Video preview', referrerpolicy: 'no-referrer' }) : h('span', { class: 'hint', text: 'The video preview shows here.' })); };
+      const msg = h('p', { class: 'hint' });
+      url.addEventListener('input', () => {
+        const id = youtubeId(url.value);
+        msg.textContent = url.value.trim() && !id ? "That doesn't look like a YouTube link. It should look like youtube.com/watch?v=… or youtu.be/…" : '';
+        if (id !== it.yt || youtubeStart(url.value) !== it.start) { it.yt = id; it.start = id ? youtubeStart(url.value) : 0; changed(); showThumb(); }
+      });
+      showThumb();
+      source = h('div', {},
+        h('div', { class: 'row stack' }, h('label', { for: 'ytUrl', text: 'YouTube link' }), url), msg, thumb,
+        h('p', { class: 'hint', text: 'Needs internet. YouTube may show an ad first, and some videos can only be played on YouTube itself. For Sunday morning, a saved video file is the safest choice.' }));
+    }
+    const ready = () => (it.type === 'youtube' ? !!it.yt : !!it.media);
+    const isLive = this.live.itemId === it.id;
+    this.vStatusEl = h('p', { class: 'video-status' });
+    const playB = h('button', { class: 'btn primary', type: 'button', onclick: () => this.videoCmd(isLive ? 'play' : 'go', it) }, h('span', { text: isLive ? '▶ Play' : '▶ Play on screen' }));
+    const pauseB = h('button', { class: 'btn', type: 'button', onclick: () => this.videoCmd('pause') }, h('span', { text: '❚❚ Pause' }));
+    const againB = h('button', { class: 'btn', type: 'button', onclick: () => this.videoCmd('restart') }, h('span', { text: '↺ Start over' }));
+    refreshCtl = () => { playB.disabled = !ready(); pauseB.disabled = againB.disabled = !ready() || !isLive; };
+    refreshCtl();
+    box.append(
+      h('div', { class: 'col-head' }, h('h2', { text: itemTitle(it) }), h('span', { class: 'spacer' }),
+        h('button', { class: 'btn small ghost danger', type: 'button', text: 'Remove from plan', onclick: () => this.removeItem(it.id) })),
+      h('div', { class: 'video-item' },
+        h('div', { class: 'row stack' }, h('label', { for: 'itTitle', text: 'Name in the plan' }), title),
+        srcSeg, source),
+      h('div', { class: 'video-ctl' }, playB, pauseB, againB),
+      this.vStatusEl,
+    );
+    this.updateVideoStatus();
+  }
+
+  updateVideoStatus() {
+    const el = this.vStatusEl;
+    if (!el || !el.isConnected) return;
+    const it = this.item();
+    if (!it || this.live.itemId !== it.id) { el.textContent = 'Press Play on screen to show this video on the projector. Press P to play or pause.'; return; }
+    const st = this.vStatus;
+    el.textContent = st && st.err ? st.err : this.vPlaying ? 'Playing on the projector.' : 'Paused on the projector.';
+  }
+
   // Background for one song or set of words: the plan's look, or its own.
   itemLook(it) {
     const L = this.plan.look;
@@ -467,7 +574,7 @@ export class Presenter {
       get: () => (it.bg ? it.bg.scene : ''),
       set: (v) => {
         const from = it.bg || L;
-        it.bg = v ? { scene: v, palette: from.palette, base: from.base, c1: from.c1, c2: from.c2, c3: from.c3 } : null;
+        it.bg = v ? { scene: v, palette: from.palette, base: from.base, c1: from.c1, c2: from.c2, c3: from.c3, media: from.media || '' } : null;
         changed();
       },
     });
@@ -483,7 +590,8 @@ export class Presenter {
       this.save(); this.send(); this.renderSlides();
       toast('Everything in the plan now uses this background.', 'Undo', () => { this.plan = cleanPlan(before); this.save(); this.build(); });
     } });
-    return h('div', { class: 'item-look' }, bg, colors, h('div', { class: 'btn-row' }, all));
+    const pick = it.bg && it.bg.scene === 'photo' ? mediaPicker({ get: () => it.bg.media, set: (id) => { it.bg.media = id; changed(); } }) : null;
+    return h('div', { class: 'item-look' }, bg, pick, pick ? null : colors, h('div', { class: 'btn-row' }, all));
   }
 
   // A song picked in the library: its slides, and buttons to add or edit it.
@@ -742,6 +850,10 @@ export class Projector {
     // The countdown layer: same design as the countdown maker, updated live when it changes there.
     this.cdBox = h('div', { class: 'out-countdown', hidden: true });
     root.insertBefore(this.cdBox, hint);
+    this.vidBox = h('div', { class: 'out-video', hidden: true });
+    root.insertBefore(this.vidBox, hint);
+    window.addEventListener('message', (e) => this.onYt(e));
+    root.addEventListener('pointerdown', () => { if (this.vEl && this.vEl.tagName === 'VIDEO' && this.vEl.muted) { this.vEl.muted = false; this.report(''); } });
     this.screen = 'words';
     window.addEventListener('storage', (e) => { if (e.key === 'kairos.draft.v1' && this.screen === 'countdown') this.loadCountdown(); });
     root.addEventListener('pointerdown', () => unlockAudio());
@@ -752,6 +864,7 @@ export class Projector {
         const d = e.data;
         if (!d || d.type !== 'state') return;
         this.setScreen(d.screen === 'countdown' ? 'countdown' : 'words');
+        this.applyVideo(this.screen === 'countdown' ? null : d.video, !!d.black);
         if (this.screen === 'countdown') return;
         const look = cleanPlan({ look: d.look }).look;
         const key = JSON.stringify(look);
@@ -773,6 +886,102 @@ export class Projector {
     root.onpointermove = poke;
     poke();
     if ('wakeLock' in navigator) navigator.wakeLock.request('screen').catch(() => {});
+  }
+
+  // ---- video on the projector
+  report(err) {
+    const v = this.vEl;
+    const msg = { type: 'vstatus', err: err || '' };
+    if (v && v.tagName === 'VIDEO') Object.assign(msg, { t: v.currentTime, dur: Number.isFinite(v.duration) ? v.duration : 0 });
+    else if (this.yt) Object.assign(msg, { t: this.yt.t || 0, dur: this.yt.dur || 0 });
+    try { this.chan?.postMessage(msg); } catch { /* closed */ }
+  }
+
+  ytCmd(func, args = []) {
+    try { this.vEl?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args }), 'https://www.youtube-nocookie.com'); } catch { /* not ready */ }
+  }
+
+  onYt(e) {
+    if (e.origin !== 'https://www.youtube-nocookie.com' || !this.yt || !this.vEl || e.source !== this.vEl.contentWindow) return;
+    let d;
+    try { d = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch { return; }
+    if (!d || typeof d !== 'object') return;
+    if (d.event === 'onReady' || d.event === 'initialDelivery') this.ytApply();
+    if (d.event === 'onError') { this.report("YouTube won't let this video play outside YouTube. Try another video, or use a saved video file."); return; }
+    const info = d.info && typeof d.info === 'object' ? d.info : null;
+    if (!info) return;
+    if (typeof info.currentTime === 'number') this.yt.t = info.currentTime;
+    if (typeof info.duration === 'number') this.yt.dur = info.duration;
+    if (typeof info.playerState === 'number') this.yt.state = info.playerState;
+    const now = Date.now();
+    if (now - (this.yt.sent || 0) > 700) { this.yt.sent = now; this.report(this.yt.blocked && this.yt.state !== 1 ? 'Click the projector window once so the video can play with sound.' : ''); }
+  }
+
+  ytApply() {
+    const v = this.vState;
+    if (!v || !this.yt) return;
+    if (this.yt.seq !== v.seq) { this.yt.seq = v.seq; this.ytCmd('seekTo', [v.start || 0, true]); }
+    this.ytCmd(v.playing ? 'playVideo' : 'pauseVideo');
+  }
+
+  async applyVideo(v, black) {
+    const ok = v && typeof v === 'object' && (v.kind === 'yt' ? /^[\w-]{11}$/.test(v.ref) : /^m[a-z0-9]{6,30}$/.test(v.ref));
+    this.vidBox.hidden = !ok || black;
+    if (!ok) {
+      if (this.vEl) { this.vEl.remove(); this.vEl = null; this.vKey = ''; this.yt = null; clearInterval(this.ytPoll); }
+      this.vState = null;
+      return;
+    }
+    v = { kind: v.kind, ref: v.ref, start: Math.max(0, Math.min(86400, Number(v.start) || 0)), loop: v.loop === true, playing: v.playing === true, seq: Number(v.seq) || 0 };
+    this.vState = v;
+    const key = v.kind + v.ref;
+    if (key !== this.vKey) {
+      this.vKey = key;
+      this.vEl?.remove();
+      this.vEl = null; this.yt = null; clearInterval(this.ytPoll);
+      if (v.kind === 'file') {
+        const url = await mediaUrl(v.ref);
+        if (this.vKey !== key) return;
+        if (!url) { this.report('That video file is not on this computer anymore.'); return; }
+        const el = h('video', { class: 'out-vid', playsinline: true, preload: 'auto' });
+        el.src = url;
+        let last = 0;
+        el.ontimeupdate = () => { const n = Date.now(); if (n - last > 700) { last = n; this.report(el.muted ? 'Click the projector window once to turn the sound on.' : ''); } };
+        el.onended = () => this.report('');
+        el.onerror = () => this.report("This video file can't be played. MP4 (H.264) works best.");
+        this.vEl = el;
+        this.vSeqDone = -1;
+        this.vidBox.replaceChildren(el);
+      } else {
+        if (!navigator.onLine) { this.report('No internet right now, so YouTube videos cannot play. A saved video file works without internet.'); this.vidBox.hidden = true; this.vKey = ''; return; }
+        const el = h('iframe', {
+          class: 'out-yt', title: 'YouTube video', allow: 'autoplay; encrypted-media; picture-in-picture', referrerpolicy: 'strict-origin-when-cross-origin',
+          src: `https://www.youtube-nocookie.com/embed/${v.ref}?autoplay=${v.playing ? 1 : 0}&controls=0&rel=0&playsinline=1&enablejsapi=1&start=${Math.floor(v.start)}&origin=${encodeURIComponent(location.origin)}`,
+        });
+        this.yt = { seq: v.seq, t: 0, dur: 0, state: -1 };
+        el.addEventListener('load', () => {
+          // Ask the YouTube player to tell us its time, so the control screen can show it.
+          const hello = () => { try { el.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), 'https://www.youtube-nocookie.com'); } catch { /* ignore */ } };
+          hello();
+          clearInterval(this.ytPoll);
+          this.ytPoll = setInterval(hello, 2000);
+          setTimeout(() => { if (this.yt && this.vState?.playing && this.yt.state !== 1) { this.yt.blocked = true; this.report('Click the projector window once so the video can play with sound.'); } }, 4000);
+        });
+        this.vEl = el;
+        this.vidBox.replaceChildren(el);
+        return;
+      }
+    }
+    if (v.kind === 'yt') { this.ytApply(); return; }
+    const el = this.vEl;
+    if (!el) return;
+    el.loop = v.loop;
+    if (this.vSeqDone !== v.seq) { this.vSeqDone = v.seq; try { el.currentTime = v.start; } catch { /* not loaded */ } }
+    if (v.playing && !black) {
+      el.play().catch((err) => {
+        if (err && err.name === 'NotAllowedError') { el.muted = true; el.play().catch(() => {}); this.report('Click the projector window once to turn the sound on.'); }
+      });
+    } else el.pause();
   }
 
   setScreen(v) {

@@ -547,3 +547,28 @@ textarea.lyrics { min-height: 320px; font: 15px/1.5 var(--ui); resize: vertical;
 .out-countdown.on { opacity: 1; }
 .out-countdown[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) { .out-countdown { transition: none; } }
+
+/* ---------- your own pictures and videos (v1.8) */
+.media-picker { display: flex; flex-direction: column; gap: 10px; margin: 6px 0 10px; }
+.media-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+.media-cell { position: relative; }
+.media-item { display: flex; flex-direction: column; gap: 4px; width: 100%; padding: 4px; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--surface-2); color: inherit; cursor: pointer; text-align: left; }
+.media-item:hover { border-color: #6a74a6; }
+.media-item[aria-selected="true"] { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(245,196,81,.35); }
+.media-thumb { position: relative; display: block; aspect-ratio: 16 / 9; border-radius: 6px; overflow: hidden; background: #000; }
+.media-thumb img, .media-thumb video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.media-badge { position: absolute; right: 4px; bottom: 4px; font-size: 10px; background: rgba(0,0,0,.65); color: #fff; padding: 2px 5px; border-radius: 4px; }
+.media-name { font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+.media-del { position: absolute; top: 2px; right: 2px; width: 22px; height: 22px; border-radius: 50%; border: 0; background: rgba(0,0,0,.7); color: #fff; font-size: 15px; line-height: 1; cursor: pointer; opacity: 0; transition: opacity .15s; }
+.media-cell:hover .media-del, .media-del:focus-visible { opacity: 1; }
+@media (hover: none) { .media-del { opacity: 1; } }
+.media-empty { grid-column: 1 / -1; margin: 0; }
+.video-item { display: flex; flex-direction: column; gap: 14px; max-width: 640px; }
+.video-ctl { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.video-status { color: var(--muted); margin-top: 8px; }
+.yt-thumb { max-width: 360px; aspect-ratio: 16 / 9; border-radius: var(--radius-s); overflow: hidden; background: var(--surface-2); display: grid; place-items: center; }
+.yt-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.out-video { position: absolute; inset: 0; background: #000; z-index: 3; }
+.out-video[hidden] { display: none; }
+.out-vid, .out-yt { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; object-fit: contain; background: #000; }
+.output .out-hint { z-index: 4; }

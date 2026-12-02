@@ -1,7 +1,7 @@
 // Shared pieces for Worship mode: the lyric screen, lyric splitting, and the
 // saved service plan. Used by the control screen and the projector window.
 import { SceneRunner } from './scenes.js';
-import { FONTS, PALETTES, SCENE_LIST, ANIMS, animFrames, cleanBg } from './config.js';
+import { FONTS, PALETTES, SCENE_LIST, ANIMS, animFrames, cleanBg, mediaId } from './config.js';
 
 export const CHANNEL = 'kairos-live';
 const PLAN_KEY = 'kairos.service.v1';
@@ -85,8 +85,36 @@ export function songFor(item) { return item && item.type === 'song' ? songById(i
 export function itemTitle(item) {
   if (!item) return '';
   if (item.type === 'song') { const s = songFor(item); return s ? (s.title || 'Untitled song') : 'Song not in library'; }
+  if (item.type === 'video') return item.title || 'Video';
+  if (item.type === 'youtube') return item.title || 'YouTube video';
   return item.title || 'Untitled words';
 }
+
+// Pull the 11-letter video id out of any YouTube link (or a bare id).
+export function youtubeId(raw) {
+  const t = String(raw || '').trim();
+  if (/^[\w-]{11}$/.test(t)) return t;
+  let u;
+  try { u = new URL(/^https?:/i.test(t) ? t : 'https://' + t); } catch { return ''; }
+  const host = u.hostname.replace(/^(www|m|music)\./, '');
+  let id = '';
+  if (host === 'youtu.be') id = u.pathname.slice(1, 12);
+  else if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+    id = u.searchParams.get('v') || (u.pathname.match(/^\/(?:embed|shorts|live|v)\/([\w-]{11})/) || [])[1] || '';
+  }
+  return /^[\w-]{11}$/.test(id) ? id : '';
+}
+
+// Where in the video to start, from a link like ...?t=90 or &t=1m30s.
+export function youtubeStart(raw) {
+  try {
+    const t = new URL(/^https?:/i.test(raw) ? raw : 'https://' + raw).searchParams.get('t') || '';
+    const m = t.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/);
+    return m ? (Number(m[1] || 0) * 3600 + Number(m[2] || 0) * 60 + Number(m[3] || 0)) : 0;
+  } catch { return 0; }
+}
+
+export const isVideoItem = (it) => !!it && (it.type === 'video' || it.type === 'youtube');
 
 // The small credit line your CCLI license asks for.
 export function creditFor(song, settings = library().settings) {
@@ -114,6 +142,7 @@ export function songSlides(song) {
 export function slidesFor(item) {
   if (!item) return [];
   if (item.type === 'song') return songSlides(songFor(item));
+  if (isVideoItem(item)) return [{ text: '', label: item.type === 'youtube' ? 'YouTube' : 'Video', video: true }];
   return splitSlides(item.text, 99);
 }
 
@@ -184,11 +213,15 @@ export function cleanPlan(input) {
     v: 1,
     items: items.slice(0, PLAN_LIMITS.items).filter((x) => x && typeof x === 'object').map((x) => ({
       id: typeof x.id === 'string' && /^[a-z0-9]{1,24}$/i.test(x.id) ? x.id : itemId(),
-      type: x.type === 'song' ? 'song' : 'text',
+      type: ['song', 'video', 'youtube'].includes(x.type) ? x.type : 'text',
       title: str(x.title, PLAN_LIMITS.title),
       text: str(x.text, PLAN_LIMITS.text),
       songId: typeof x.songId === 'string' && /^[a-z0-9]{1,24}$/i.test(x.songId) ? x.songId : '',
       bg: cleanBg(x.bg),
+      media: mediaId(x.media),
+      yt: typeof x.yt === 'string' && /^[\w-]{11}$/.test(x.yt) ? x.yt : '',
+      start: num(x.start, 0, 0, 86400),
+      loop: x.loop === true,
     })),
     look: {
       scene: SCENE_LIST.some((s) => s.id === look.scene) ? look.scene : d.scene,
@@ -201,6 +234,7 @@ export function cleanPlan(input) {
       clear: look.clear === true,
       font: Object.keys(FONTS).includes(look.font) ? look.font : d.font,
       upper: look.upper === true,
+      media: mediaId(look.media),
       anim: ANIMS.some((a) => a.id === look.anim) ? look.anim : d.anim,
     },
   };

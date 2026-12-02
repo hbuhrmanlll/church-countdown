@@ -1,7 +1,7 @@
 // Keeps Kairos Countdown working when the internet drops.
 // Online: always grab the newest files (and keep a copy).
 // Offline: use the saved copy, so the church screen never goes blank.
-const VERSION = '1.7.0';
+const VERSION = '1.8.0';
 const CACHE = 'kairos-' + VERSION;
 const FILES = [
     './',
@@ -29,6 +29,8 @@ const FILES = [
     'js/config.js',
     'js/editor.js',
     'js/live.js',
+    'js/media.js',
+    'js/mediaui.js',
     'js/main.js',
     'js/present.js',
     'js/render.js',

@@ -36,6 +36,14 @@ Press **Worship** at the top of the countdown maker.
 
 The countdown and announcement slides are made in the countdown maker, and the song words are made in Worship mode. Each opens in its own tab, so you can work on one while the other is on the projector. In Worship mode, **Projector shows: Countdown** puts your countdown and slides on the projector window. Changes you make in the countdown maker show up there right away. Click any slide (or **Song words**) when you're ready for the words.
 
+### Your own pictures and videos
+
+Pick **My picture or video** as a background (for the countdown, one announcement slide, the whole plan, or one song) and add a JPG, PNG, or MP4 from your computer. Videos loop without sound. Files are saved in this browser on this computer (IndexedDB). They are not uploaded, and share links and backup files don't include them.
+
+### Videos in the plan
+
+Press **+ Video** in the service plan. Pick a saved video file (best: works offline, no ads, plays with sound) or paste a YouTube link (needs internet; YouTube may show ads, and some videos can't be played outside YouTube). **Play on screen**, **Pause**, and **Start over** control the projector, and P plays or pauses. Black screen also pauses the video. If the browser blocks sound, click the projector window once. Showing videos in church may need a video license (for example CVLI), which is separate from a CCLI song license.
+
 ### Song credits (CCLI)
 
 Only show songs your church is licensed to use. If your church has a CCLI license, open **Song credits (CCLI)** and type your license number. Each song then shows a small credit line (song name, writers, copyright, CCLI song number, and your license number) on its first or last slide. You still report song use on the CCLI website.

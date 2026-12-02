@@ -2,7 +2,7 @@
 // Everything that comes from a link is treated as untrusted and rebuilt from
 // known-good values. Nothing from a link is ever inserted as HTML.
 
-export const APP_VERSION = '1.7.0';
+export const APP_VERSION = '1.8.0';
 
 export const FONTS = {
   outfit: { name: 'Outfit', css: "'Outfit', system-ui, sans-serif", weights: [300, 400, 500, 600, 700, 800] },
@@ -44,6 +44,7 @@ export const SCENE_LIST = [
   { id: 'gradient', name: 'Gradient', feel: 'Still' },
   { id: 'spotlight', name: 'Spotlight', feel: 'Still' },
   { id: 'corners', name: 'Color corners', feel: 'Still' },
+  { id: 'photo', name: 'My picture or video', feel: 'Yours' },
 ];
 
 export const PALETTES = [
@@ -226,10 +227,13 @@ export function cleanBg(b) {
     scene: b.scene,
     palette: typeof b.palette === 'string' && /^[a-z]{1,16}$/.test(b.palette) ? b.palette : 'custom',
     base: color(b.base, d.base), c1: color(b.c1, d.c1), c2: color(b.c2, d.c2), c3: color(b.c3, d.c3),
+    media: mediaId(b.media),
   };
 }
 
 // ---------- cleanup of untrusted input ----------
+// The id of a picture or video saved on this computer ('' = none).
+export const mediaId = (v) => (typeof v === 'string' && /^m[a-z0-9]{6,30}$/.test(v) ? v : '');
 const isObj = (o) => o !== null && typeof o === 'object' && !Array.isArray(o);
 const num = (v, d, min, max) => {
   const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
@@ -356,6 +360,7 @@ export function sanitize(input) {
       dim: num(bg.dim, 10, 0, 85),
       build: bool(bg.build, true),
       clear: bool(bg.clear, false),
+      media: mediaId(bg.media),
     },
     end: {
       chime: bool(end.chime, false),
