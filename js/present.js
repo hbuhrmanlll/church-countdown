@@ -1,16 +1,16 @@
 // Worship mode control screen: the service plan on the left, the slides in
 // the middle, and what the projector shows on the right.
-import { h, selectRow } from './ui.js?v=1.8.2';
-import { FONTS, PALETTES, ANIMS } from './config.js?v=1.8.2';
-import { sceneGroups, loadDraft } from './editor.js?v=1.8.2';
-import { mediaPicker, chooseFile } from './mediaui.js?v=1.8.2';
-import { mediaUrl, mediaInfo } from './media.js?v=1.8.2';
-import { Stage, Clock, unlockAudio, playChime } from './render.js?v=1.8.2';
-import { sanitize } from './config.js?v=1.8.2';
+import { h, selectRow } from './ui.js?v=1.9.0';
+import { FONTS, PALETTES, ANIMS } from './config.js?v=1.9.0';
+import { sceneGroups, loadDraft } from './editor.js?v=1.9.0';
+import { mediaPicker, chooseFile } from './mediaui.js?v=1.9.0';
+import { mediaUrl, mediaInfo } from './media.js?v=1.9.0';
+import { Stage, Clock, unlockAudio, playChime } from './render.js?v=1.9.0';
+import { sanitize } from './config.js?v=1.9.0';
 import {
   CHANNEL, PLAN_LIMITS, LIB_LIMITS, LiveView, slidesFor, loadPlan, savePlan, cleanPlan, itemId, lookFor,
   library, setLibrary, saveLibrary, songById, songFor, itemTitle, isVideoItem, youtubeId, youtubeStart, songSlides, cleanSong, cleanLibrary, migratePlan, parsePasted,
-} from './live.js?v=1.8.2';
+} from './live.js?v=1.9.0';
 
 const toast = (text, action, onAction) => window.dispatchEvent(new CustomEvent('kairos:toast', { detail: { text, action, onAction } }));
 
@@ -227,6 +227,7 @@ export class Presenter {
           h('a', { href: '#' }, svgIcon('clock'), h('span', { text: 'Countdown' })), h('a', { href: '#worship', 'aria-current': 'page' }, svgIcon('music'), h('span', { text: 'Worship' }))),
         h('div', { class: 'top-actions' },
           h('button', { class: 'btn ghost install-btn', type: 'button', hidden: true, text: 'Install app' }),
+          h('button', { class: 'btn ghost', type: 'button', onclick: () => this.openSettings() }, gearIcon(), h('span', { text: 'Settings' })),
 
           h('button', { class: 'btn primary', type: 'button', onclick: () => this.openOutput() }, svgIcon('screen'), h('span', { text: 'Open projector screen' })),
         )),
@@ -236,11 +237,7 @@ export class Presenter {
             h('button', { type: 'button', role: 'tab', 'data-t': 'plan', onclick: () => this.setLeft('plan') }, 'Service plan'),
             h('button', { type: 'button', role: 'tab', 'data-t': 'library', onclick: () => this.setLeft('library') }, 'Song library')),
           this.leftBody = h('div', { class: 'left-body' }),
-          h('div', { class: 'pl-foot' },
-            h('button', { class: 'btn small ghost', type: 'button', text: 'Save backup file', onclick: () => this.exportPlan() }),
-            h('button', { class: 'btn small ghost', type: 'button', text: 'Open backup file', onclick: () => this.importPlan() }),
-            this.backupNote = h('p', { class: 'hint backup-note' }),
-          )),
+          ),
         h('section', { class: 'pr-col pr-slides', 'aria-label': 'Slides' }, this.slidesBox),
         h('section', { class: 'pr-col pr-mon', 'aria-label': 'What the projector shows' },
           h('div', { class: 'screen-pick' }, h('h2', { class: 'pick-title', text: 'What’s on the projector?' }),
@@ -256,11 +253,28 @@ export class Presenter {
           ),
           h('div', { class: 'mon-ctl' }, this.clearBtn, this.blackBtn),
           h('div', { class: 'mon small' }, h('div', { class: 'mon-head' }, h('b', { text: 'Next up' }), this.nextLabel), nextMon),
-          this.lookPanel(),
-          this.licensePanel(),
-          h('p', { class: 'hint keys', text: 'Keys: → or space for next, ← for back, B for black screen, C to clear the words.' }),
+
         )),
     );
+    // Settings live in one place, out of the way during the service.
+    this.settingsDlg = h('dialog', { class: 'dlg settings-dlg', 'aria-label': 'Worship settings' },
+      h('div', { class: 'dlg-body' },
+        h('div', { class: 'dlg-head' }, h('h2', { text: 'Settings' }), h('button', { class: 'btn ghost icon', type: 'button', 'aria-label': 'Close', text: '✕', onclick: () => this.settingsDlg.close() })),
+        this.lookPanel(),
+        this.licensePanel(),
+        h('details', { class: 'look' }, h('summary', { text: 'Backup' }),
+          h('p', { class: 'hint', text: 'Your songs and plan are saved on this computer. A backup file keeps a copy safe, or moves everything to another computer.' }),
+          h('div', { class: 'btn-row' },
+            h('button', { class: 'btn small', type: 'button', text: 'Save backup file', onclick: () => this.exportPlan() }),
+            h('button', { class: 'btn small', type: 'button', text: 'Open backup file', onclick: () => this.importPlan() })),
+          this.backupNote = h('p', { class: 'hint backup-note' })),
+        h('details', { class: 'look' }, h('summary', { text: 'Keyboard shortcuts' }),
+          h('ul', { class: 'keys-list' },
+            ...[['→ or Space', 'Next slide'], ['←', 'Back one slide'], ['B', 'Black screen on or off'], ['C', 'Clear the words'], ['P', 'Play or pause a video'], ['F', 'Full screen (on the projector window)']]
+              .map(([k, d]) => h('li', {}, h('kbd', { text: k }), h('span', { text: d }))))),
+      ));
+    this.settingsDlg.addEventListener('click', (e) => { if (e.target === this.settingsDlg) this.settingsDlg.close(); });
+    r.append(this.settingsDlg);
     this.liveView.setLook(this.plan.look);
     this.nextView.setLook(this.plan.look);
     this.renderLeft();
@@ -282,6 +296,8 @@ export class Presenter {
     } else this.libSel = song.id;
     this.renderLeft(); this.renderSlides();
   }
+
+  openSettings() { this.updateBackupNote(); this.settingsDlg.showModal(); }
 
   setLeft(t) { if (this.editSong) { const s = songById(this.editSong); if (s && !s.title.trim() && !s.text.trim()) this.closeSongEditor(s); } this.leftTab = t; this.editSong = null; this.editing = null; this.renderLeft(); this.renderSlides(); }
 
@@ -501,7 +517,9 @@ export class Presenter {
       box.append(h('div', { class: 'empty-state', text: 'No words yet. Press Edit to add them.' }));
       return;
     }
-    box.append(this.itemLook(it));
+    box.append(h('details', { class: 'more inner item-bg' },
+      h('summary', {}, h('span', { text: 'Background for this item' }), h('small', { text: it.bg ? 'Its own background' : 'Same as the rest of the plan' })),
+      this.itemLook(it)));
     box.append(h('p', { class: 'hint', text: 'Click a slide to show it on the projector.' }));
     box.append(this.slideGrid(slides, lookFor(this.plan, it), (i) => this.goLive(it.id, i)));
     this.markLive();
@@ -827,6 +845,16 @@ function checkbox(val, set) {
   c.checked = !!val;
   c.addEventListener('change', () => set(c.checked));
   return c;
+}
+
+function gearIcon() {
+  const ns = 'http://www.w3.org/2000/svg';
+  const s = document.createElementNS(ns, 'svg');
+  s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true');
+  for (const d of ['M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', 'M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z']) {
+    const p = document.createElementNS(ns, 'path'); p.setAttribute('d', d); s.append(p);
+  }
+  return s;
 }
 
 function svgIcon(name = 'screen') {

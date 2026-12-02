@@ -2,7 +2,7 @@
 // outside art. Each scene gets the palette (base + 3 colors), a speed, and an
 // "amount" (0-100) that sets how busy or bright it is.
 
-import { bgElement } from './media.js?v=1.8.2';
+import { bgElement } from './media.js?v=1.9.0';
 
 const TAU = Math.PI * 2;
 
@@ -1075,7 +1075,17 @@ scenes.photo = {
     const dw = iw * k, dh = ih * k;
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
-    try { ctx.drawImage(el, (w - dw) / 2, (h - dh) / 2, dw, dh); s.drawn = key; } catch { /* not ready yet */ }
+    try {
+      if (s.fit === 'contain') {
+        // The whole picture, nothing cropped, over a soft blurred copy of itself.
+        ctx.filter = `blur(${Math.round(Math.max(w, h) / 40)}px) brightness(0.45)`;
+        ctx.drawImage(el, (w - dw * 1.1) / 2, (h - dh * 1.1) / 2, dw * 1.1, dh * 1.1);
+        ctx.filter = 'none';
+        const c = Math.min(w / iw, h / ih);
+        ctx.drawImage(el, (w - iw * c) / 2, (h - ih * c) / 2, iw * c, ih * c);
+      } else ctx.drawImage(el, (w - dw) / 2, (h - dh) / 2, dw, dh);
+      s.drawn = key;
+    } catch { /* not ready yet */ }
     if (m.kind === 'video' && el.paused) el.play().catch(() => {});
   },
 };
@@ -1100,13 +1110,13 @@ export class SceneRunner {
   set(bg) {
     const key = JSON.stringify(bg);
     if (key === this.key) return;
-    const sceneChanged = !this.bg || this.bg.scene !== bg.scene || this.bg.amount !== bg.amount || this.bg.media !== bg.media ||
+    const sceneChanged = !this.bg || this.bg.scene !== bg.scene || this.bg.amount !== bg.amount || this.bg.media !== bg.media || this.bg.fit !== bg.fit ||
       ['base', 'c1', 'c2', 'c3'].some((k) => this.bg[k] !== bg[k]);
     this.key = key;
     this.bg = { ...bg };
     this.scene = scenes[bg.scene] || scenes.none;
     if (sceneChanged) {
-      this.state = { p: { base: hexToRgb(bg.base), c1: hexToRgb(bg.c1), c2: hexToRgb(bg.c2), c3: hexToRgb(bg.c3) }, amt: bg.amount / 100, urg: this.urg || 0, media: bg.media || '' };
+      this.state = { p: { base: hexToRgb(bg.base), c1: hexToRgb(bg.c1), c2: hexToRgb(bg.c2), c3: hexToRgb(bg.c3) }, amt: bg.amount / 100, urg: this.urg || 0, media: bg.media || '', fit: bg.fit || 'cover' };
       this.state.redraw = () => this.drawOnce();
       this.scene.init(this.state);
       this.resize(true);
@@ -1171,7 +1181,7 @@ export class SceneRunner {
 export function renderStill(canvas, bg, t = 6) {
   const scene = scenes[bg.scene] || scenes.none;
   const ctx = canvas.getContext('2d', { alpha: false });
-  const state = { p: { base: hexToRgb(bg.base), c1: hexToRgb(bg.c1), c2: hexToRgb(bg.c2), c3: hexToRgb(bg.c3) }, amt: bg.amount / 100, urg: 0, media: bg.media || '' };
+  const state = { p: { base: hexToRgb(bg.base), c1: hexToRgb(bg.c1), c2: hexToRgb(bg.c2), c3: hexToRgb(bg.c3) }, amt: bg.amount / 100, urg: 0, media: bg.media || '', fit: bg.fit || 'cover' };
   state.redraw = () => renderStill(canvas, bg, t);
   scene.init(state);
   // run a few steps so moving scenes settle into a natural look

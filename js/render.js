@@ -2,8 +2,8 @@
 // Used by both the editor preview and the full-screen display, so what you
 // see in the editor is what shows on the screen.
 
-import { FONTS, splitTime, weeklyTarget, animFrames } from './config.js?v=1.8.2';
-import { SceneRunner, hexToRgb } from './scenes.js?v=1.8.2';
+import { FONTS, splitTime, weeklyTarget, animFrames } from './config.js?v=1.9.0';
+import { SceneRunner, hexToRgb } from './scenes.js?v=1.9.0';
 
 const el = (tag, cls) => { const e = document.createElement(tag); if (cls) e.className = cls; return e; };
 
@@ -360,6 +360,8 @@ export class Stage {
     const key = JSON.stringify(bg);
     if (key === this.bgKey) return;
     this.bgKey = key;
+    // A whole-picture slide (like a ready-made flyer) is shown without darkening.
+    this.dim.style.background = bg.scene === 'photo' && bg.fit === 'contain' ? 'transparent' : `rgba(0,0,0,${this.cfg.bg.dim / 100})`;
     if (fade && this.canvas.animate) {
       this.canvas.animate([{ opacity: 1 }, { opacity: 0.15, offset: 0.4 }, { opacity: 1 }], { duration: 900, easing: 'ease-in-out' });
       clearTimeout(this.bgT);
@@ -393,6 +395,7 @@ export class Stage {
         this.annBody.textContent = s.body;
         this.annTitle.hidden = !s.title;
         this.annBody.hidden = !s.body;
+        this.annCard.classList.toggle('empty', !s.title && !s.body);
         this.applyBg(s.bg ? { ...this.cfg.bg, ...s.bg } : this.cfg.bg, !first && !reduced);
         if (!first && !reduced && this.annCard.animate) {
           this.annCard.animate(animFrames(s.anim || sl.anim, 'translate(-50%, -50%)'), { duration: 800, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' });
