@@ -111,6 +111,21 @@ export class Stage {
     this.layers = el('div', 'stage-layers');
     this.flash = el('div', 'stage-flash');
     root.append(this.canvas, this.dim, this.vignette, this.flash, this.layers);
+    // Announcement slides with a small timer bar.
+    this.ann = el('div', 'ann');
+    this.annCard = el('div', 'ann-card');
+    this.annTitle = el('div', 'ann-title');
+    this.annBody = el('div', 'ann-body');
+    this.annCard.append(this.annTitle, this.annBody);
+    this.annBar = el('div', 'ann-bar');
+    this.annLabel = el('span', 'ann-label');
+    this.annTime = el('span', 'ann-time');
+    this.annBar.append(this.annLabel, this.annTime);
+    this.ann.append(this.annCard, this.annBar);
+    root.append(this.ann);
+    this.annIdx = -1;
+    this.slidePreview = null; // editor: show this slide no matter the time
+    this.wantRun = false;
     this.scene = new SceneRunner(this.canvas);
     this.textEls = new Map();
     this.timerEl = el('div', 'layer timer');
@@ -134,13 +149,18 @@ export class Stage {
     this.root.style.setProperty('--sw', r.width + 'px');
   }
 
-  start() { this.scene.start(); }
-  stop() { this.scene.stop(); }
+  start() { this.wantRun = true; this.syncRun(); }
+  stop() { this.wantRun = false; this.scene.stop(); }
+  // A see-through background has nothing to draw, so the animation rests.
+  syncRun() { if (this.wantRun && !(this.cfg && this.cfg.bg.clear)) this.scene.start(); else this.scene.stop(); }
 
   setConfig(cfg) {
     this.cfg = cfg;
     this.scene.set(cfg.bg);
     this.dim.style.background = `rgba(0,0,0,${cfg.bg.dim / 100})`;
+    this.root.classList.toggle('clear', !!cfg.bg.clear);
+    this.syncRun();
+    this.styleSlides();
     this.renderTexts();
     this.styleTimer();
     this.timerKey = ''; // force rebuild
@@ -321,6 +341,56 @@ export class Stage {
     }
   }
 
+  styleSlides() {
+    const sl = this.cfg.slides;
+    const tm = this.cfg.timer;
+    this.annTitle.style.fontFamily = FONTS[sl.font].css;
+    this.ann.style.color = sl.color;
+    this.annTime.style.fontFamily = FONTS[tm.font].css;
+    this.annTime.style.fontWeight = tm.weight;
+    this.annLabel.textContent = sl.label;
+    this.annLabel.hidden = !sl.label;
+    this.ann.dataset.bar = sl.bar;
+    this.annIdx = -1; // redraw the current slide
+  }
+
+  // Are the announcement slides showing right now?
+  slidesActive(left) {
+    const sl = this.cfg.slides;
+    if (!sl.on || !sl.list.length) return false;
+    if (this.slidePreview != null) return true;
+    if (this.slidesOff) return false;
+    if (this.force) return false;
+    return left > sl.until * 60000;
+  }
+
+  showSlide(left) {
+    const sl = this.cfg.slides;
+    const n = sl.list.length;
+    const idx = this.slidePreview != null
+      ? Math.min(this.slidePreview, n - 1)
+      : Math.floor(Date.now() / (sl.secs * 1000)) % n;
+    if (idx !== this.annIdx) {
+      const first = this.annIdx === -1;
+      this.annIdx = idx;
+      const s = sl.list[idx];
+      this.annTitle.textContent = s.title;
+      this.annBody.textContent = s.body;
+      this.annTitle.hidden = !s.title;
+      this.annBody.hidden = !s.body;
+      if (!first && this.annCard.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        this.annCard.animate([
+          { opacity: 0, transform: 'translate(-50%, -50%) translateY(0.6em)', filter: 'blur(0.08em)' },
+          { opacity: 1, transform: 'translate(-50%, -50%)', filter: 'blur(0)' },
+        ], { duration: 700, easing: 'cubic-bezier(.2,.8,.2,1)' });
+      }
+    }
+    const p = splitTime(this.slidePreview != null && left <= 0 ? this.previewLeft() * 4 : left);
+    const pad = (v) => String(v).padStart(2, '0');
+    const txt = p.d > 0 ? `${p.d}d ${pad(p.h)}:${pad(p.m)}:${pad(p.s)}` : p.h > 0 ? `${p.h}:${pad(p.m)}:${pad(p.s)}` : `${p.m}:${pad(p.s)}`;
+    if (this.annTime.textContent !== txt) this.annTime.textContent = txt;
+  }
+
   // Called often. `left` is milliseconds remaining.
   update(left, structural = false) {
     if (!this.cfg) return;
@@ -331,6 +401,9 @@ export class Stage {
     if (Math.abs(urg - (this.urg || 0)) > 0.004 || (urg === 0 && this.urg)) { this.urg = urg; this.scene.setUrgency(urg); }
     const shownLeft = this.force === 'after' ? 0 : this.force === 'before' && left <= 0 ? this.previewLeft() : left;
     const p = splitTime(shownLeft);
+    const annOn = phase === 'before' && this.slidesActive(left);
+    if (annOn !== !!this.annOn) { this.annOn = annOn; this.root.classList.toggle('ann-on', annOn); }
+    if (annOn) this.showSlide(left);
     if (phase !== this.phase) {
       const was = this.phase;
       this.phase = phase;
@@ -367,6 +440,7 @@ export class Stage {
 
   // A soft burst of light at zero. One slow fade, never a strobe.
   zeroFlash() {
+    if (this.cfg.bg.clear) return;
     if (!this.flash.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     this.flash.style.background = `radial-gradient(circle at 50% 50%, #ffffff 0%, ${this.cfg.bg.c2} 35%, transparent 75%)`;
     this.flash.animate([{ opacity: 0 }, { opacity: 0.85, offset: 0.12 }, { opacity: 0 }], { duration: 1800, easing: 'ease-out' });

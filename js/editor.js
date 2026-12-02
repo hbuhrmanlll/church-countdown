@@ -6,6 +6,7 @@ import {
 import { Stage, Clock, unlockAudio, playChime } from './render.js';
 import { renderStill, hexToRgb } from './scenes.js';
 import { TEMPLATES } from './templates.js';
+import qrcode from './vendor/qrcode.js';
 import { h, group, rangeRow, colorRow, selectRow, seg, segRow, switchRow, textRow, row, contrast } from './ui.js';
 
 const DRAFT_KEY = 'kairos.draft.v1';
@@ -138,6 +139,7 @@ export class Editor {
     if (final) this.pushHistory();
     this.saveDraft();
     if (rerender) this.renderPane();
+    if (this.tab === 'slides') this.syncSlidePreview();
   }
 
   pushHistory() {
@@ -159,6 +161,7 @@ export class Editor {
     this.clock.sync(this.cfg.time, false);
     this.saveDraft();
     this.renderPane();
+    this.syncSlidePreview();
     this.markSelection();
     this.updatePreviewBar();
     this.updateUndo();
@@ -255,8 +258,26 @@ export class Editor {
     if (name === 'words' && this.sel === 'timer' && this.cfg.texts.length) { this.sel = this.cfg.texts[0].id; this.markSelection(); }
     document.querySelectorAll('.tabs [role="tab"]').forEach((b) => b.setAttribute('aria-selected', String(b.id === 'tab-' + name)));
     document.querySelectorAll('.pane').forEach((p) => { p.hidden = p.id !== 'pane-' + name; });
+    this.syncSlidePreview();
     this.renderPane();
     document.querySelector('.panes').scrollTop = 0;
+  }
+
+  // While the Slides tab is open, the preview shows the slide being edited.
+  syncSlidePreview() {
+    const sl = this.cfg.slides;
+    const on = this.tab === 'slides' && sl.on && sl.list.length > 0;
+    this.slideSel = Math.min(this.slideSel || 0, Math.max(0, sl.list.length - 1));
+    this.stage.slidePreview = on ? this.slideSel : null;
+    // On Words and Numbers, show the countdown screen you are changing.
+    this.stage.slidesOff = this.tab === 'words' || this.tab === 'timer';
+    if (on && this.stage.force) {
+      this.stage.force = null;
+      this.phase = 'live';
+      document.querySelectorAll('#phaseSeg button').forEach((x) => x.setAttribute('aria-checked', String(x.dataset.v === 'live')));
+    }
+    this.stage.annIdx = -1;
+    this.stage.update(this.left(), true);
   }
 
   selObj() { return this.sel === 'timer' ? this.cfg.timer : this.cfg.texts.find((t) => t.id === this.sel) || this.cfg.timer; }
@@ -374,7 +395,7 @@ export class Editor {
   renderPane() {
     const pane = $('pane-' + this.tab);
     pane.textContent = '';
-    const fn = { start: this.paneStart, time: this.paneTime, words: this.paneWords, timer: this.paneTimer, bg: this.paneBg, share: this.paneShare }[this.tab];
+    const fn = { start: this.paneStart, time: this.paneTime, words: this.paneWords, slides: this.paneSlides, timer: this.paneTimer, bg: this.paneBg, share: this.paneShare }[this.tab];
     fn.call(this, pane);
   }
 
@@ -407,6 +428,8 @@ export class Editor {
         h('span', { class: 'meta' }, h('b', { text: tpl.name })));
       card.onclick = () => {
         const prev = this.cfg;
+        // Keep the announcement slides you already made.
+        pv.slides = JSON.parse(JSON.stringify(prev.slides));
         this.cfg = pv;
         this.sel = 'timer';
         this.clock.reset();
@@ -578,6 +601,87 @@ export class Editor {
     this.flashHintUndo(`Removed “${(t?.text || '').slice(0, 30)}”.`, sanitize(prev));
   }
 
+  paneSlides(pane) {
+    const sl = this.cfg.slides;
+    pane.append(group('Announcement slides', 'Your announcements take turns on the screen with a small timer. In the last few minutes, the screen switches to your normal countdown.',
+      switchRow('Show announcement slides', { get: () => sl.on, set: (v) => { sl.on = v; this.commit(true, true); } }),
+    ));
+    if (!sl.on) {
+      pane.append(h('p', { class: 'hint', text: 'Turn this on to add announcements, like events, welcome words, or giving info.' }));
+      return;
+    }
+
+    const list = h('div', { class: 'slide-list' });
+    sl.list.forEach((s, i) => {
+      const titleId = 'slT' + i, bodyId = 'slB' + i;
+      const title = h('input', { class: 'input', id: titleId, type: 'text', maxlength: LIMITS.maxSlideTitle, placeholder: 'Big words (like Youth Night)' });
+      title.value = s.title;
+      const body = h('textarea', { class: 'input', id: bodyId, rows: 2, maxlength: LIMITS.maxSlideBody, placeholder: 'Details (like Friday at 7 PM in the youth room)' });
+      body.value = s.body;
+      const focus = () => { if (this.slideSel !== i) { this.slideSel = i; this.syncSlidePreview(); list.querySelectorAll('.slide-item').forEach((x, j) => x.classList.toggle('on', j === i)); } };
+      for (const [input, key] of [[title, 'title'], [body, 'body']]) {
+        input.addEventListener('focus', focus);
+        input.addEventListener('input', () => { s[key] = input.value; this.commit(false); });
+        input.addEventListener('change', () => { s[key] = input.value; this.commit(true); });
+      }
+      const move = (d) => {
+        const j = i + d;
+        if (j < 0 || j >= sl.list.length) return;
+        [sl.list[i], sl.list[j]] = [sl.list[j], sl.list[i]];
+        this.slideSel = j;
+        this.commit(true, true);
+      };
+      const remove = () => {
+        const prev = sanitize(JSON.parse(JSON.stringify(this.cfg)));
+        sl.list.splice(i, 1);
+        this.slideSel = Math.max(0, i - 1);
+        this.commit(true, true);
+        this.flashHintUndo(`Removed slide ${i + 1}.`, prev);
+      };
+      list.append(h('div', { class: 'slide-item' + (i === (this.slideSel || 0) ? ' on' : ''), onclick: focus },
+        h('div', { class: 'slide-head' },
+          h('b', { text: 'Slide ' + (i + 1) }),
+          h('span', { class: 'spacer' }),
+          h('button', { class: 'btn small ghost icon', type: 'button', 'aria-label': `Move slide ${i + 1} up`, title: 'Move up', disabled: i === 0, onclick: () => move(-1), text: '↑' }),
+          h('button', { class: 'btn small ghost icon', type: 'button', 'aria-label': `Move slide ${i + 1} down`, title: 'Move down', disabled: i === sl.list.length - 1, onclick: () => move(1), text: '↓' }),
+          h('button', { class: 'btn small ghost danger', type: 'button', text: 'Remove', 'aria-label': `Remove slide ${i + 1}`, onclick: remove }),
+        ),
+        h('label', { class: 'sr-only', for: titleId, text: `Slide ${i + 1} big words` }), title,
+        h('label', { class: 'sr-only', for: bodyId, text: `Slide ${i + 1} details` }), body,
+      ));
+    });
+    const add = h('button', {
+      class: 'btn small', type: 'button', text: '+ Add a slide', disabled: sl.list.length >= LIMITS.maxSlides,
+      onclick: () => {
+        sl.list.push({ title: 'New announcement', body: '' });
+        this.slideSel = sl.list.length - 1;
+        this.commit(true, true);
+        setTimeout(() => { const el = document.getElementById('slT' + this.slideSel); el?.focus(); el?.select(); }, 30);
+      },
+    });
+    pane.append(group('Your slides', `Up to ${LIMITS.maxSlides} slides. Click a slide to see it in the preview.`,
+      sl.list.length ? list : h('div', { class: 'empty-state', text: 'No slides yet. Add one below.' }),
+      h('div', { class: 'btn-row' }, add)));
+
+    const fmtMin = (v) => (v < 1 ? (v * 60) + ' sec' : v + ' min');
+    const t = this.cfg.time;
+    const tooShort = t.mode === 'duration' && t.dur <= sl.until * 60;
+    pane.append(group('Timing', null,
+      rangeRow('Each slide shows for', { min: 3, max: 60, step: 1, get: () => sl.secs, set: (v, f) => { sl.secs = v; this.commit(f); }, fmt: (v) => v + ' sec' }),
+      rangeRow('Countdown takes over at', { min: 0.5, max: 30, step: 0.5, get: () => sl.until, set: (v, f) => { sl.until = v; this.commit(f, f); }, fmt: fmtMin }),
+      h('p', { class: 'hint', text: `With ${fmtMin(sl.until)} left, the slides fade out and your normal countdown screen takes over.` }),
+      tooShort ? h('p', { class: 'warn', text: 'Your timer is shorter than this, so the slides will never show. Make the timer longer or switch sooner.' }) : null,
+    ));
+
+    pane.append(group('Look', null,
+      selectRow('Font for big words', { options: fontOptions, get: () => sl.font, set: (v) => { sl.font = v; this.commit(true); } }),
+      colorRow('Words color', { get: () => sl.color, set: (v, f) => { sl.color = v; this.commit(f, f); } }),
+      this.readability(sl.color),
+      segRow('Timer spot', { options: [{ value: 'bottom', label: 'Bottom' }, { value: 'right', label: 'Corner' }, { value: 'top', label: 'Top' }], get: () => sl.bar, set: (v) => { sl.bar = v; this.commit(true); } }),
+      textRow('Words next to the timer', { max: LIMITS.maxLabelLen * 2, get: () => sl.label, set: (v, f) => { sl.label = v; this.commit(f); } }),
+    ));
+  }
+
   paneTimer(pane) {
     const tm = this.cfg.timer;
     pane.append(group('Numbers', null,
@@ -653,6 +757,13 @@ export class Editor {
       (s.feel === 'Epic' ? epicCards : cards).append(card);
       requestAnimationFrame(() => renderStill(cv, { ...bg, scene: s.id }, 5));
     }
+    pane.append(group('Livestream overlay', null,
+      switchRow('See-through background', { get: () => bg.clear, set: (v) => { bg.clear = v; this.commit(true, true); } }),
+      h('p', { class: 'hint', text: bg.clear
+        ? 'Only your words and numbers show, so you can lay them over your own video. In OBS, add your link as a Browser Source. The checkerboard in the preview means see-through.'
+        : 'Turn this on to put the countdown on top of your own video in OBS or other streaming tools.' }),
+    ));
+    if (bg.clear) return;
     pane.append(
       group('Epic', 'Big and bold. Made to grab the room and look great on a livestream.', epicCards),
       group('Calm and classic', 'Softer motion that sits quietly behind your words.', cards),
@@ -684,12 +795,17 @@ export class Editor {
   async paneShare(pane) {
     const box = h('input', { class: 'input', type: 'text', readonly: true, 'aria-label': 'Countdown link', value: 'Making your link…' });
     const editBox = h('input', { class: 'input', type: 'text', readonly: true, 'aria-label': 'Edit link', value: '' });
+    const qrBox = h('div', { class: 'qr' }, h('span', { class: 'hint', text: 'Making the code…' }));
+    const saveQr = h('button', { class: 'btn small', type: 'button', text: 'Save QR image', disabled: true });
     pane.append(
       group('Share your countdown', 'This link holds all of your settings. Anyone who opens it sees the countdown, and it keeps working as long as this site is up.',
         h('div', { class: 'linkbox' }, box, h('button', { class: 'btn primary small', type: 'button', text: 'Copy', onclick: () => this.copyLink('show') })),
         h('div', { class: 'btn-row' },
           h('button', { class: 'btn small', type: 'button', text: 'Open it now', onclick: async () => { location.hash = 'show=' + await encodeConfig(this.cfg); } }),
         )),
+      group('Open it on another screen', 'Scan this with a phone camera, or show it to the person running the church screen.',
+        h('div', { class: 'qr-wrap' }, qrBox),
+        h('div', { class: 'btn-row' }, saveQr)),
       group('Save a copy you can edit later', 'Bookmark this link, or keep it in your notes. It opens this editor with everything set up.',
         h('div', { class: 'linkbox' }, editBox, h('button', { class: 'btn small', type: 'button', text: 'Copy', onclick: () => this.copyLink('edit') }))),
       group('On the church screen', null, h('ol', { class: 'steps' },
@@ -707,9 +823,40 @@ export class Editor {
     const base = location.origin + location.pathname;
     box.value = base + '#show=' + code;
     editBox.value = base + '#edit=' + code;
+    const cv = drawQr(box.value);
+    qrBox.replaceChildren(cv || h('p', { class: 'warn', text: 'This link is too long for a QR code. Try shorter slides or fewer words.' }));
+    if (cv) {
+      cv.setAttribute('role', 'img');
+      cv.setAttribute('aria-label', 'QR code for your countdown link');
+      saveQr.disabled = false;
+      saveQr.onclick = () => {
+        const a = h('a', { href: cv.toDataURL('image/png'), download: (this.cfg.title || 'countdown').replace(/[^\w -]+/g, '').trim().replace(/\s+/g, '-').slice(0, 40) + '-qr.png' });
+        document.body.append(a); a.click(); a.remove();
+      };
+    }
     box.onfocus = () => box.select();
     editBox.onfocus = () => editBox.select();
   }
+}
+
+// Draws a QR code for `text` on a canvas. Returns null if it won't fit.
+function drawQr(text) {
+  try {
+    const qr = qrcode(0, 'L');
+    qr.addData(text);
+    qr.make();
+    const n = qr.getModuleCount();
+    const quiet = 4;
+    const cell = Math.max(3, Math.floor(640 / (n + quiet * 2)));
+    const size = (n + quiet * 2) * cell;
+    const cv = h('canvas', { width: size, height: size, class: 'qr-canvas' });
+    const ctx = cv.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, size, size);
+    ctx.fillStyle = '#0b1026';
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) ctx.fillRect((c + quiet) * cell, (r + quiet) * cell, cell, cell);
+    return cv;
+  } catch { return null; }
 }
 
 export { APP_VERSION };

@@ -3,12 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; manifest-src 'self'; worker-src 'self'">
   <meta name="referrer" content="no-referrer">
   <meta name="description" content="Make a beautiful animated countdown for church. Pick a time, add your words, choose a background, and share it as a link.">
   <meta name="theme-color" content="#0b1026">
   <title>Kairos Countdown</title>
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Kairos">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="stylesheet" href="css/fonts.css">
   <link rel="stylesheet" href="css/app.css">
   <script type="module" src="js/main.js"></script>
@@ -92,6 +98,7 @@
           <button role="tab" type="button" id="tab-start" aria-controls="pane-start" aria-selected="true">Start</button>
           <button role="tab" type="button" id="tab-time" aria-controls="pane-time" aria-selected="false">Time</button>
           <button role="tab" type="button" id="tab-words" aria-controls="pane-words" aria-selected="false">Words</button>
+          <button role="tab" type="button" id="tab-slides" aria-controls="pane-slides" aria-selected="false">Slides</button>
           <button role="tab" type="button" id="tab-timer" aria-controls="pane-timer" aria-selected="false">Numbers</button>
           <button role="tab" type="button" id="tab-bg" aria-controls="pane-bg" aria-selected="false">Background</button>
           <button role="tab" type="button" id="tab-share" aria-controls="pane-share" aria-selected="false">Share</button>
@@ -100,6 +107,7 @@
           <section class="pane" role="tabpanel" id="pane-start" aria-labelledby="tab-start"></section>
           <section class="pane" role="tabpanel" id="pane-time" aria-labelledby="tab-time" hidden></section>
           <section class="pane" role="tabpanel" id="pane-words" aria-labelledby="tab-words" hidden></section>
+          <section class="pane" role="tabpanel" id="pane-slides" aria-labelledby="tab-slides" hidden></section>
           <section class="pane" role="tabpanel" id="pane-timer" aria-labelledby="tab-timer" hidden></section>
           <section class="pane" role="tabpanel" id="pane-bg" aria-labelledby="tab-bg" hidden></section>
           <section class="pane" role="tabpanel" id="pane-share" aria-labelledby="tab-share" hidden></section>

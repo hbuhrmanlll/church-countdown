@@ -75,6 +75,7 @@ class Display {
   constructor(cfg) {
     this.cfg = cfg;
     this.root = $('display');
+    document.documentElement.classList.toggle('see-through', !!cfg.bg.clear);
     this.clock = new Clock();
     this.stage = new Stage($('showStage'));
     this.stage.onEnd = () => { if (cfg.end.chime) playChime(cfg.end.volume / 100); };
@@ -176,6 +177,7 @@ class Display {
     document.removeEventListener('keydown', this.keys);
     document.removeEventListener('visibilitychange', this.onVis);
     try { this.lock?.release(); } catch { /* ignore */ }
+    document.documentElement.classList.remove('see-through');
     $('showStage').replaceChildren();
     $('showStage').className = '';
   }
@@ -231,6 +233,10 @@ function showError(err) {
 }
 
 setupAbout();
+// Save the app on this device so it still opens if the internet drops.
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
 window.addEventListener('hashchange', route);
 // Wait for fonts so digit widths measure right, but never block more than a moment.
 const fontsLoaded = document.fonts ? Promise.all([...document.fonts].map((f) => f.load().catch(() => null))) : Promise.resolve();

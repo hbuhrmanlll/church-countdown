@@ -2,7 +2,7 @@
 // Everything that comes from a link is treated as untrusted and rebuilt from
 // known-good values. Nothing from a link is ever inserted as HTML.
 
-export const APP_VERSION = '1.2.2';
+export const APP_VERSION = '1.3.0';
 
 export const FONTS = {
   outfit: { name: 'Outfit', css: "'Outfit', system-ui, sans-serif", weights: [300, 400, 500, 600, 700, 800] },
@@ -55,6 +55,9 @@ export const PALETTES = [
 
 export const LIMITS = {
   maxTexts: 12,
+  maxSlides: 8,
+  maxSlideTitle: 80,
+  maxSlideBody: 300,
   maxTextLen: 240,
   maxLabelLen: 24,
   maxTitleLen: 80,
@@ -71,6 +74,7 @@ const ENUMS = {
   finale: ['fly', 'zoom', 'flip', 'none'],
   align: ['left', 'center', 'right'],
   show: ['always', 'before', 'after'],
+  bar: ['bottom', 'right', 'top'],
   scene: SCENE_LIST.map((s) => s.id),
   fonts: Object.keys(FONTS),
 };
@@ -157,8 +161,28 @@ export function defaultConfig() {
       amount: 60,
       dim: 10,
       build: true,
+      clear: false,
     },
     end: { chime: false, volume: 60 },
+    slides: defaultSlides(),
+  };
+}
+
+// Announcement slides: they take turns on screen with a small timer, then
+// step aside for the normal countdown in the last few minutes.
+export function defaultSlides() {
+  return {
+    on: false,
+    list: [
+      { title: 'Welcome!', body: 'Grab a coffee and find a seat. We are glad you are here.' },
+      { title: 'Youth Night', body: 'Friday at 7 PM in the youth room. Bring a friend!' },
+    ],
+    secs: 10,
+    until: 3,
+    bar: 'bottom',
+    label: 'Service starts in',
+    font: 'fraunces',
+    color: '#ffffff',
   };
 }
 
@@ -219,6 +243,14 @@ export function sanitize(input) {
   const lbl = isObj(tm.lbl) ? tm.lbl : {};
   const bg = isObj(c.bg) ? c.bg : {};
   const end = isObj(c.end) ? c.end : {};
+  const sl = isObj(c.slides) ? c.slides : {};
+  const ds = defaultSlides();
+  const slideList = Array.isArray(sl.list)
+    ? sl.list.slice(0, LIMITS.maxSlides).filter(isObj).map((x) => ({
+      title: str(x.title, '', LIMITS.maxSlideTitle),
+      body: str(x.body, '', LIMITS.maxSlideBody),
+    }))
+    : ds.list;
   const timerFont = oneOf(tm.font, ENUMS.fonts, d.timer.font);
 
   const texts = Array.isArray(c.texts)
@@ -278,10 +310,21 @@ export function sanitize(input) {
       amount: num(bg.amount, 60, 0, 100),
       dim: num(bg.dim, 10, 0, 85),
       build: bool(bg.build, true),
+      clear: bool(bg.clear, false),
     },
     end: {
       chime: bool(end.chime, false),
       volume: num(end.volume, 60, 0, 100),
+    },
+    slides: {
+      on: bool(sl.on, false),
+      list: slideList,
+      secs: Math.round(num(sl.secs, ds.secs, 3, 120)),
+      until: num(sl.until, ds.until, 0.5, 60),
+      bar: oneOf(sl.bar, ENUMS.bar, ds.bar),
+      label: str(sl.label, ds.label, LIMITS.maxLabelLen * 2),
+      font: oneOf(sl.font, ENUMS.fonts, ds.font),
+      color: color(sl.color, ds.color),
     },
   };
 }
