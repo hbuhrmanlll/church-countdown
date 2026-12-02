@@ -220,11 +220,13 @@ export class Presenter {
 
     r.append(
       h('header', { class: 'topbar' },
-        h('a', { class: 'brand', href: './', 'aria-label': 'Back to the countdown maker' },
-          h('img', { src: 'assets/icon.svg', alt: '', width: 28, height: 28 }), h('span', { text: 'Kairos' }), h('span', { class: 'brand-sub', text: 'Worship' })),
+        h('a', { class: 'brand', href: '#', 'aria-label': 'Kairos home' },
+          h('img', { src: 'assets/icon.svg', alt: '', width: 28, height: 28 }), h('span', { text: 'Kairos' })),
+        h('nav', { class: 'mode-switch', 'aria-label': 'Switch between countdown and worship' },
+          h('a', { href: '#' }, 'Countdown'), h('a', { href: '#worship', 'aria-current': 'page' }, 'Worship')),
         h('div', { class: 'top-actions' },
           h('button', { class: 'btn ghost install-btn', type: 'button', hidden: true, text: 'Install app' }),
-          h('a', { class: 'btn ghost', href: './', target: '_blank', rel: 'noopener', title: 'Opens in a new tab so you can keep working here', text: 'Edit countdown and slides' }),
+
           h('button', { class: 'btn primary', type: 'button', onclick: () => this.openOutput() }, svgIcon('screen'), h('span', { text: 'Open projector screen' })),
         )),
       h('main', { class: 'pr-work' },

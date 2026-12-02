@@ -25,7 +25,7 @@ A free, animated countdown timer for churches. Pick a time, add your own words a
 
 ## Worship mode (song words and messages)
 
-Press **Worship** at the top of the countdown maker.
+Press **Worship** in the switch at the top of the countdown maker.
 
 1. Open the **Song library** and press **+ New song**. Paste the whole song. Kairos makes the slides for you (pick 2 to 6 lines per slide), or choose **I'll set the breaks** and every blank line starts a new slide. A line like `Chorus` or `Verse 2` above a part labels it. If you paste from SongSelect, the song name, writers, copyright, and CCLI numbers fill in by themselves.
 2. Press **+** next to a song to add it to the **Service plan**. Use **+ Words** for announcements, scripture, or sermon points. Songs stay in the library for next week.
@@ -34,7 +34,7 @@ Press **Worship** at the top of the countdown maker.
 
 ### Countdown before service
 
-The countdown and announcement slides are made in the countdown maker, and the song words are made in Worship mode. Each opens in its own tab, so you can work on one while the other is on the projector. In Worship mode, **Projector shows: Countdown** puts your countdown and slides on the projector window. Changes you make in the countdown maker show up there right away. Click any slide (or **Song words**) when you're ready for the words.
+Use the **Countdown | Worship** switch at the top to move between the countdown maker and Worship mode. In Worship mode, **Projector shows: Countdown** puts your countdown and announcement slides on the projector window, and it keeps running while you switch back and forth or build your plan. Changes you make in the countdown maker show up on the projector right away. Click any slide (or **Song words**) when you're ready for the words.
 
 ### Your own pictures and videos
 

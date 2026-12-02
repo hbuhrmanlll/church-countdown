@@ -33,10 +33,14 @@
   <!-- ================= EDITOR ================= -->
   <div id="editor" class="editor" hidden>
     <header class="topbar">
-      <a class="brand" href="./" aria-label="Kairos Countdown home">
+      <a class="brand" href="#" aria-label="Kairos home">
         <img src="assets/icon.svg" alt="" width="28" height="28">
-        <span>Kairos Countdown</span>
+        <span>Kairos</span>
       </a>
+      <nav class="mode-switch" aria-label="Switch between countdown and worship">
+        <a href="#" aria-current="page">Countdown</a>
+        <a href="#worship">Worship</a>
+      </nav>
       <div class="top-actions">
         <button class="btn ghost icon" id="undoBtn" type="button" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
@@ -50,10 +54,6 @@
         </button>
         <button class="btn ghost" id="aboutBtn" type="button">About</button>
         <button class="btn ghost install-btn" type="button" hidden>Install app</button>
-        <a class="btn ghost" id="worshipBtn" href="#worship" target="_blank" rel="noopener" title="Show song words and announcements on the projector">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
-          <span>Worship</span>
-        </a>
         <button class="btn ghost" id="presentBtn" type="button">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
           <span>Show it</span>

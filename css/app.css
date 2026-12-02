@@ -581,7 +581,22 @@ textarea.lyrics { min-height: 320px; font: 15px/1.5 var(--ui); resize: vertical;
 .pl-add:has(> :only-child) { grid-template-columns: 1fr; }
 .pl-add .btn { padding-inline: 4px; white-space: nowrap; font-size: 12.5px; }
 .present .topbar .btn { white-space: nowrap; }
-@media (max-width: 1100px) {
+@media (min-width: 861px) and (max-width: 1100px) {
   .pr-work { grid-template-columns: 250px minmax(0, 1fr) 330px; }
   .present .topbar .btn.ghost { padding-inline: 10px; }
+}
+
+/* ---------- Countdown / Worship switch in the top bar (v1.8.1) */
+.mode-switch { display: inline-flex; padding: 3px; gap: 2px; margin-left: 18px; background: var(--ink); border: 1px solid var(--line-2); border-radius: 999px; flex: none; }
+.mode-switch a { padding: 7px 16px; border-radius: 999px; font: 600 13.5px/1 var(--ui); color: var(--muted); text-decoration: none; white-space: nowrap; transition: color .15s, background .15s; }
+.mode-switch a:hover { color: var(--text); }
+.mode-switch a[aria-current="page"] { background: var(--gold); color: var(--gold-ink); }
+.mode-switch a:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.topbar .mode-switch + .top-actions, .topbar .mode-switch ~ .top-actions { margin-left: auto; }
+@media (max-width: 520px) { .mode-switch { margin-left: 8px; } .mode-switch a { padding: 7px 11px; font-size: 12.5px; } .brand span { display: none; } }
+@media (max-width: 600px) {
+  .present .topbar { gap: 8px; padding-inline: 12px; }
+  .present .topbar .btn.primary span { display: none; }
+  .present .topbar .btn.primary { padding-inline: 12px; }
+  .mode-switch { margin-left: 4px; }
 }
