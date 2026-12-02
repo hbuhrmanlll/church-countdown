@@ -2,7 +2,7 @@
 // Everything that comes from a link is treated as untrusted and rebuilt from
 // known-good values. Nothing from a link is ever inserted as HTML.
 
-export const APP_VERSION = '1.8.1';
+export const APP_VERSION = '1.9.0';
 
 export const FONTS = {
   outfit: { name: 'Outfit', css: "'Outfit', system-ui, sans-serif", weights: [300, 400, 500, 600, 700, 800] },
@@ -228,6 +228,7 @@ export function cleanBg(b) {
     palette: typeof b.palette === 'string' && /^[a-z]{1,16}$/.test(b.palette) ? b.palette : 'custom',
     base: color(b.base, d.base), c1: color(b.c1, d.c1), c2: color(b.c2, d.c2), c3: color(b.c3, d.c3),
     media: mediaId(b.media),
+    fit: b.fit === 'contain' ? 'contain' : 'cover',
   };
 }
 

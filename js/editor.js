@@ -2,13 +2,13 @@
 import {
   FONTS, SCENE_LIST, PALETTES, LIMITS, WEEKDAYS, APP_VERSION,
   defaultText, sanitize, encodeConfig, localTimeZone, weeklyTarget, ANIMS,
-} from './config.js?v=1.8.1';
-import { Stage, Clock, unlockAudio, playChime } from './render.js?v=1.8.1';
-import { renderStill, hexToRgb } from './scenes.js?v=1.8.1';
-import { mediaPicker } from './mediaui.js?v=1.8.1';
-import { TEMPLATES } from './templates.js?v=1.8.1';
-import qrcode from './vendor/qrcode.js?v=1.8.1';
-import { h, group, rangeRow, colorRow, selectRow, seg, segRow, switchRow, textRow, row, contrast } from './ui.js?v=1.8.1';
+} from './config.js?v=1.9.0';
+import { Stage, Clock, unlockAudio, playChime } from './render.js?v=1.9.0';
+import { renderStill, hexToRgb } from './scenes.js?v=1.9.0';
+import { mediaPicker, chooseFile } from './mediaui.js?v=1.9.0';
+import { TEMPLATES } from './templates.js?v=1.9.0';
+import qrcode from './vendor/qrcode.js?v=1.9.0';
+import { h, group, rangeRow, colorRow, selectRow, seg, segRow, switchRow, textRow, row, contrast } from './ui.js?v=1.9.0';
 
 const DRAFT_KEY = 'kairos.draft.v1';
 const $ = (id) => document.getElementById(id);
@@ -406,6 +406,28 @@ export class Editor {
     pane.textContent = '';
     const fn = { start: this.paneStart, time: this.paneTime, words: this.paneWords, slides: this.paneSlides, timer: this.paneTimer, bg: this.paneBg, share: this.paneShare }[this.tab];
     fn.call(this, pane);
+    this.tuckAdvanced(pane);
+  }
+
+  // Keep each tab calm: the main choices show, the rest wait under "More options".
+  tuckAdvanced(pane) {
+    const ADV = {
+      time: ['At zero', 'Page name'],
+      words: ['Look', 'Position'],
+      slides: ['Add a bunch at once', 'Timing', 'Look'],
+      timer: ['Look', 'The last minute', 'Position'],
+      bg: ['Feel', ...(this.cfg.bg.clear ? [] : ['Livestream overlay'])],
+      share: ['Save a copy you can edit later', 'On the church screen', 'Good to know'],
+    }[this.tab];
+    if (!ADV) return;
+    const groups = [...pane.children].filter((g) => g.classList.contains('group') && ADV.includes(g.querySelector(':scope > h3')?.textContent));
+    if (!groups.length) return;
+    this.moreOpen = this.moreOpen || {};
+    const names = groups.map((g) => g.querySelector(':scope > h3').textContent.toLowerCase());
+    const det = h('details', { class: 'more', open: !!this.moreOpen[this.tab] },
+      h('summary', {}, h('span', { text: 'More options' }), h('small', { text: names.join(', ') })), ...groups);
+    det.addEventListener('toggle', () => { this.moreOpen[this.tab] = det.open; });
+    pane.append(det);
   }
 
   positionRows(obj) {
@@ -631,7 +653,7 @@ export class Editor {
         // Closed slides are one tidy line. Click to open one.
         list.append(h('button', { class: 'slide-row', type: 'button', 'aria-label': `Edit slide ${i + 1}: ${s.title || 'no big words'}`, onclick: () => pick(i) },
           h('span', { class: 'slide-num', text: String(i + 1) }),
-          h('span', { class: 'slide-txt' }, h('b', { text: s.title || '(no big words)' }), s.body ? h('small', { text: s.body }) : null)));
+          h('span', { class: 'slide-txt' }, h('b', { text: s.title || (s.bg && s.bg.scene === 'photo' ? 'Picture slide' : '(no big words)') }), s.body ? h('small', { text: s.body }) : null)));
         return;
       }
       const title = h('input', { class: 'input', id: 'slT', type: 'text', maxlength: LIMITS.maxSlideTitle, placeholder: 'Big words (like Youth Night)' });
@@ -667,7 +689,9 @@ export class Editor {
         ),
         h('label', { for: 'slT', class: 'mini-lab', text: 'Big words' }), title,
         h('label', { for: 'slB', class: 'mini-lab', text: 'Details (optional)' }), body,
-        this.slideLook(s),
+        h('details', { class: 'more inner', open: !!(s.bg && s.bg.scene === 'photo') || !!this.slideLookOpen },
+          h('summary', {}, h('span', { text: 'Background and animation' }), h('small', { text: s.bg ? 'This slide has its own background' : 'Same as the rest' })),
+          this.slideLook(s)),
       ));
     });
     const room = LIMITS.maxSlides - sl.list.length;
@@ -680,10 +704,23 @@ export class Editor {
         setTimeout(() => document.getElementById('slT')?.focus(), 30);
       },
     });
+    const addPic = h('button', {
+      class: 'btn small', type: 'button', text: '+ Add a picture slide', disabled: room <= 0,
+      onclick: async () => {
+        const id = await chooseFile('image/*,video/*');
+        if (!id) return;
+        const m = this.cfg.bg;
+        sl.list.push({ title: '', body: '', bg: { scene: 'photo', palette: m.palette, base: m.base, c1: m.c1, c2: m.c2, c3: m.c3, media: id, fit: 'contain' } });
+        this.slideSel = sl.list.length - 1;
+        this.commit(true, true);
+        this.syncSlidePreview();
+      },
+    });
     const loop = sl.list.length * sl.secs;
     pane.append(group('Your slides', `${sl.list.length} of ${LIMITS.maxSlides} slides. Click one to change it and see it in the preview.`,
       sl.list.length ? list : h('div', { class: 'empty-state', text: 'No slides yet. Add one below, or paste a bunch at once.' }),
-      h('div', { class: 'btn-row' }, add),
+      h('div', { class: 'btn-row' }, add, addPic),
+      h('p', { class: 'hint', text: 'Have a ready-made announcement graphic? Add a picture slide. The whole picture shows, and the timer stays at the bottom.' }),
       sl.list.length > 1 ? h('p', { class: 'hint', text: `All ${sl.list.length} slides take ${loop >= 60 ? Math.floor(loop / 60) + ' min ' + (loop % 60 ? (loop % 60) + ' sec' : '') : loop + ' sec'} to go around once, then start over.` }) : null));
 
     // Paste many slides at once: a blank line starts a new slide.
@@ -767,7 +804,9 @@ export class Editor {
       this.flashHintUndo('All slides now come in the same way.', prev);
     } });
     const pick = s.bg && s.bg.scene === 'photo'
-      ? mediaPicker({ get: () => s.bg.media, set: (id) => { s.bg.media = id; this.commit(true); } })
+      ? h('div', {},
+        mediaPicker({ get: () => s.bg.media, set: (id) => { s.bg.media = id; this.commit(true); } }),
+        switchRow('Show the whole picture (no cropping)', { get: () => s.bg.fit === 'contain', set: (v) => { s.bg.fit = v ? 'contain' : 'cover'; this.commit(true, true); } }))
       : null;
     return h('div', { class: 'slide-look' }, bgSel, pick, pick ? null : colors, anim, h('div', { class: 'btn-row' }, allBg, allAnim));
   }
