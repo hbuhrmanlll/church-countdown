@@ -1,13 +1,13 @@
 // Worship mode control screen: the service plan on the left, the slides in
 // the middle, and what the projector shows on the right.
 import { h, selectRow } from './ui.js';
-import { FONTS, PALETTES, SCENE_LIST } from './config.js';
-import { CHANNEL, PLAN_LIMITS, LiveView, slidesFor, loadPlan, savePlan, cleanPlan, itemId } from './live.js';
+import { FONTS, PALETTES, ANIMS } from './config.js';
+import { sceneGroups } from './editor.js';
+import { CHANNEL, PLAN_LIMITS, LiveView, slidesFor, loadPlan, savePlan, cleanPlan, itemId, lookFor } from './live.js';
 
 const toast = (text, action, onAction) => window.dispatchEvent(new CustomEvent('kairos:toast', { detail: { text, action, onAction } }));
 
 const fontOptions = Object.entries(FONTS).filter(([k]) => k !== 'greatvibes').map(([k, f]) => ({ value: k, label: f.name }));
-const sceneOptions = SCENE_LIST.filter((s) => s.feel !== 'Epic' || ['glory', 'clouds', 'galaxy'].includes(s.id)).map((s) => ({ value: s.id, label: s.name }));
 
 export class Presenter {
   constructor(root) {
@@ -30,11 +30,12 @@ export class Presenter {
   liveSlides() { return slidesFor(this.item(this.live.itemId)); }
   liveText() { const s = this.liveSlides()[this.live.idx]; return s ? s.text : ''; }
 
-  state() { return { type: 'state', text: this.liveText(), black: this.black, clear: this.clear, look: this.plan.look }; }
+  state() { return { type: 'state', text: this.liveText(), black: this.black, clear: this.clear, look: lookFor(this.plan, this.item(this.live.itemId)) }; }
 
   send() {
     const st = this.state();
     try { this.chan?.postMessage(st); } catch { /* window closed */ }
+    this.liveView.setLook(st.look);
     this.liveView.show(st);
     this.updateNext();
     this.updateButtons();
@@ -162,13 +163,15 @@ export class Presenter {
 
   lookPanel() {
     const L = this.plan.look;
-    const apply = () => { this.liveView.setLook(L); this.nextView.setLook(L); this.save(); this.send(); };
+    const apply = () => { this.save(); this.send(); this.renderSlides(); };
     const pal = PALETTES.map((p) => ({ value: p.id, label: p.name }));
     return h('details', { class: 'look' },
       h('summary', { text: 'Background and words look' }),
-      selectRow('Background', { options: sceneOptions, get: () => L.scene, set: (v) => { L.scene = v; apply(); } }),
+      h('p', { class: 'hint', text: 'This is the look for everything in your plan. Any song can have its own background too.' }),
+      selectRow('Background', { options: sceneGroups(), get: () => L.scene, set: (v) => { L.scene = v; apply(); } }),
       selectRow('Colors', { options: pal, get: () => L.palette, set: (v) => { const p = PALETTES.find((x) => x.id === v); Object.assign(L, { palette: p.id, base: p.base, c1: p.c1, c2: p.c2, c3: p.c3 }); apply(); } }),
       selectRow('Font', { options: fontOptions, get: () => L.font, set: (v) => { L.font = v; apply(); } }),
+      selectRow('Words come in', { options: ANIMS.map((a) => ({ value: a.id, label: a.name })), get: () => L.anim, set: (v) => { L.anim = v; apply(); } }),
       selectRow('Darken', { options: [0, 20, 35, 50, 65].map((n) => ({ value: String(n), label: n ? n + '%' : 'None' })), get: () => L.dim, set: (v) => { L.dim = Number(v); apply(); } }),
       h('label', { class: 'switch' }, h('span', { text: 'All capital letters' }), checkbox(L.upper, (v) => { L.upper = v; apply(); })),
       h('label', { class: 'switch' }, h('span', { text: 'See-through (for OBS)' }), checkbox(L.clear, (v) => { L.clear = v; apply(); })),
@@ -251,15 +254,45 @@ export class Presenter {
       box.append(h('div', { class: 'empty-state', text: 'No words yet. Press Edit words to add them.' }));
       return;
     }
+    box.append(this.itemLook(it));
     box.append(h('p', { class: 'hint', text: 'Click a slide to show it on the projector.' }));
     const grid = h('div', { class: 'sl-grid' });
+    const look = lookFor(this.plan, it);
     slides.forEach((s, i) => {
-      grid.append(h('button', { class: 'sl-card', type: 'button', 'data-i': i, onclick: () => this.goLive(it.id, i), 'aria-label': `Show slide ${i + 1}${s.label ? ', ' + s.label : ''}` },
+      grid.append(h('button', { class: 'sl-card', type: 'button', 'data-i': i, style: { background: `linear-gradient(160deg, ${look.c1}66, ${look.base} 72%)` }, onclick: () => this.goLive(it.id, i), 'aria-label': `Show slide ${i + 1}${s.label ? ', ' + s.label : ''}` },
         h('span', { class: 'sl-num', text: String(i + 1) + (s.label ? ' · ' + s.label : '') }),
         h('span', { class: 'sl-text', text: s.text })));
     });
     box.append(grid);
     this.markLive();
+  }
+
+  // Background for one song or set of words: the plan's look, or its own.
+  itemLook(it) {
+    const L = this.plan.look;
+    const changed = () => { this.save(); if (this.live.itemId === it.id) this.send(); else this.updateNext(); this.renderSlides(); };
+    const bg = selectRow('Background', {
+      options: sceneGroups([{ group: 'Same as the rest', items: [{ value: '', label: 'Plan background' }] }]),
+      get: () => (it.bg ? it.bg.scene : ''),
+      set: (v) => {
+        const from = it.bg || L;
+        it.bg = v ? { scene: v, palette: from.palette, base: from.base, c1: from.c1, c2: from.c2, c3: from.c3 } : null;
+        changed();
+      },
+    });
+    const colors = it.bg ? selectRow('Colors', {
+      options: PALETTES.map((p) => ({ value: p.id, label: p.name })).concat(it.bg.palette === 'custom' ? [{ value: 'custom', label: 'Custom' }] : []),
+      get: () => it.bg.palette,
+      set: (v) => { const p = PALETTES.find((x) => x.id === v); if (p) Object.assign(it.bg, { palette: p.id, base: p.base, c1: p.c1, c2: p.c2, c3: p.c3 }); changed(); },
+    }) : null;
+    const all = h('button', { class: 'btn small', type: 'button', text: 'Use on everything in the plan', onclick: () => {
+      const before = JSON.parse(JSON.stringify(this.plan));
+      if (it.bg) Object.assign(L, it.bg);
+      this.plan.items.forEach((x) => { x.bg = null; });
+      this.save(); this.send(); this.renderSlides();
+      toast('Everything in the plan now uses this background.', 'Undo', () => { this.plan = cleanPlan(before); this.save(); this.build(); });
+    } });
+    return h('div', { class: 'item-look' }, bg, colors, h('div', { class: 'btn-row' }, all));
   }
 
   renderEditor(it) {
@@ -301,12 +334,14 @@ export class Presenter {
     const slides = this.liveSlides();
     let next = slides[this.live.idx + 1];
     let note = '';
+    let nextItem = this.item(this.live.itemId);
     if (!next && this.live.itemId) {
       const items = this.plan.items;
       const k = items.findIndex((x) => x.id === this.live.itemId) + 1;
-      if (items[k]) { next = slidesFor(items[k])[0]; note = items[k].title || ''; }
+      if (items[k]) { next = slidesFor(items[k])[0]; note = items[k].title || ''; nextItem = items[k]; }
     }
-    if (!this.live.itemId) { const first = slidesFor(this.item())[0]; next = first; }
+    if (!this.live.itemId) { nextItem = this.item(); next = slidesFor(nextItem)[0]; }
+    this.nextView.setLook(lookFor(this.plan, nextItem));
     this.nextView.show({ text: next ? next.text : '' });
     this.nextLabel.textContent = next ? (note ? 'Starts ' + note : next.label || '') : 'End of plan';
     const it = this.item(this.live.itemId);

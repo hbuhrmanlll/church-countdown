@@ -229,6 +229,8 @@ input[type="range"] { width: 100%; accent-color: var(--gold); height: 28px; marg
 .slide-txt small { color: var(--muted); font-size: 12.5px; }
 .slide-num { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--line); font-size: 12.5px; font-weight: 700; color: var(--text); }
 .slide-item .slide-num { background: var(--gold); color: var(--gold-ink); }
+.slide-look { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 2px; }
+.slide-look .row { margin: 8px 0; }
 .mini-lab { font-size: 12.5px; color: var(--muted); margin-bottom: -4px; }
 .slide-item { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--surface-2); transition: border-color .2s ease; }
 .slide-item.on { border-color: var(--gold); }
@@ -499,3 +501,7 @@ html.see-through, html.see-through body, html.see-through .display { background:
   .mon.small .mon-screen { width: 50%; }
   .top-actions .btn.ghost { display: none; }
 }
+
+.item-look { max-width: 520px; margin: 0 0 6px; padding: 4px 12px; border: 1px solid var(--line); border-radius: var(--radius-s); background: rgba(18,22,42,.6); }
+.item-look .row { margin: 8px 0; }
+.item-look .btn-row { margin: 4px 0 8px; }

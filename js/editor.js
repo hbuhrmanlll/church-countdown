@@ -1,7 +1,7 @@
 // The editor: preview on the left, settings on the right.
 import {
   FONTS, SCENE_LIST, PALETTES, LIMITS, WEEKDAYS, APP_VERSION,
-  defaultText, sanitize, encodeConfig, localTimeZone, weeklyTarget,
+  defaultText, sanitize, encodeConfig, localTimeZone, weeklyTarget, ANIMS,
 } from './config.js';
 import { Stage, Clock, unlockAudio, playChime } from './render.js';
 import { renderStill, hexToRgb } from './scenes.js';
@@ -17,6 +17,13 @@ const fontOptions = [
   { group: 'Tall and bold', items: ['oswald', 'bebas'].map((k) => ({ value: k, label: FONTS[k].name })) },
   { group: 'Classic', items: ['fraunces', 'playfair', 'cormorant', 'dmserif'].map((k) => ({ value: k, label: FONTS[k].name })) },
   { group: 'Handwritten', items: [{ value: 'greatvibes', label: FONTS.greatvibes.name }] },
+];
+// Backgrounds grouped the same way as the Background tab.
+export const sceneGroups = (extra = []) => [
+  ...extra,
+  { group: 'Still (no motion)', items: SCENE_LIST.filter((x) => x.feel === 'Still').map((x) => ({ value: x.id, label: x.name })) },
+  { group: 'Calm and classic', items: SCENE_LIST.filter((x) => x.feel !== 'Still' && x.feel !== 'Epic').map((x) => ({ value: x.id, label: x.name })) },
+  { group: 'Epic', items: SCENE_LIST.filter((x) => x.feel === 'Epic').map((x) => ({ value: x.id, label: x.name })) },
 ];
 const weightName = { 300: 'Light', 400: 'Regular', 500: 'Medium', 600: 'Semibold', 700: 'Bold', 800: 'Extra bold', 900: 'Black' };
 const weightOptions = (font) => FONTS[font].weights.map((w) => ({ value: String(w), label: weightName[w] || String(w) }));
@@ -614,7 +621,7 @@ export class Editor {
     const list = h('div', { class: 'slide-list' });
     const cur = Math.min(this.slideSel || 0, sl.list.length - 1);
     const pick = (i) => {
-      this.slideSel = i; this.renderPane(); this.syncSlidePreview();
+      this.slideSel = i; this.renderPane(); this.syncSlidePreview(); this.replaySlide();
       setTimeout(() => { document.querySelector('.slide-item.on')?.scrollIntoView({ block: 'nearest' }); document.getElementById('slT')?.focus({ preventScroll: true }); }, 30);
     };
     sl.list.forEach((s, i) => {
@@ -658,6 +665,7 @@ export class Editor {
         ),
         h('label', { for: 'slT', class: 'mini-lab', text: 'Big words' }), title,
         h('label', { for: 'slB', class: 'mini-lab', text: 'Details (optional)' }), body,
+        this.slideLook(s),
       ));
     });
     const room = LIMITS.maxSlides - sl.list.length;
@@ -713,9 +721,60 @@ export class Editor {
       selectRow('Font for big words', { options: fontOptions, get: () => sl.font, set: (v) => { sl.font = v; this.commit(true); } }),
       colorRow('Words color', { get: () => sl.color, set: (v, f) => { sl.color = v; this.commit(f, f); } }),
       this.readability(sl.color),
+      selectRow('Slides come in', { options: ANIMS.map((a) => ({ value: a.id, label: a.name })), get: () => sl.anim, set: (v) => { sl.anim = v; this.commit(true, true); this.replaySlide(); } }),
       segRow('Timer spot', { options: [{ value: 'bottom', label: 'Bottom' }, { value: 'right', label: 'Corner' }, { value: 'top', label: 'Top' }], get: () => sl.bar, set: (v) => { sl.bar = v; this.commit(true); } }),
       textRow('Words next to the timer', { max: LIMITS.maxLabelLen * 2, get: () => sl.label, set: (v, f) => { sl.label = v; this.commit(f); } }),
     ));
+  }
+
+  // Background and animation for one announcement slide.
+  slideLook(s) {
+    const sl = this.cfg.slides;
+    const main = this.cfg.bg;
+    const animName = (id) => ANIMS.find((a) => a.id === id)?.name || id;
+    const bgSel = selectRow('Background', {
+      options: sceneGroups([{ group: 'Same as the rest', items: [{ value: '', label: 'Main background' }] }]),
+      get: () => (s.bg ? s.bg.scene : ''),
+      set: (v) => {
+        if (!v) s.bg = null;
+        else s.bg = { scene: v, palette: (s.bg || main).palette, base: (s.bg || main).base, c1: (s.bg || main).c1, c2: (s.bg || main).c2, c3: (s.bg || main).c3 };
+        this.commit(true, true);
+      },
+    });
+    const colors = s.bg ? selectRow('Colors', {
+      options: PALETTES.map((p) => ({ value: p.id, label: p.name })).concat(s.bg.palette === 'custom' ? [{ value: 'custom', label: 'Custom' }] : []),
+      get: () => s.bg.palette,
+      set: (v) => { const p = PALETTES.find((x) => x.id === v); if (p) Object.assign(s.bg, { palette: p.id, base: p.base, c1: p.c1, c2: p.c2, c3: p.c3 }); this.commit(true, true); },
+    }) : null;
+    const anim = selectRow('Comes in', {
+      options: [{ value: '', label: `Like the rest (${animName(sl.anim)})` }, ...ANIMS.map((a) => ({ value: a.id, label: a.name }))],
+      get: () => s.anim || '',
+      set: (v) => { s.anim = v; this.commit(true, true); this.replaySlide(); },
+    });
+    const allBg = h('button', { class: 'btn small', type: 'button', text: 'Use this background on all slides', onclick: () => {
+      const prev = sanitize(JSON.parse(JSON.stringify(this.cfg)));
+      sl.list.forEach((x) => { x.bg = s.bg ? { ...s.bg } : null; });
+      this.commit(true, true);
+      this.flashHintUndo('All slides now use this background.', prev);
+    } });
+    const allAnim = h('button', { class: 'btn small', type: 'button', text: 'Use this animation on all slides', onclick: () => {
+      const prev = sanitize(JSON.parse(JSON.stringify(this.cfg)));
+      if (s.anim) sl.anim = s.anim;
+      sl.list.forEach((x) => { x.anim = ''; });
+      this.commit(true, true);
+      this.flashHintUndo('All slides now come in the same way.', prev);
+    } });
+    return h('div', { class: 'slide-look' }, bgSel, colors, anim, h('div', { class: 'btn-row' }, allBg, allAnim));
+  }
+
+  // Show the open slide coming in again, so you can see its animation.
+  replaySlide() {
+    const st = this.stage;
+    if (st.slidePreview == null) return;
+    const keep = st.slidePreview;
+    st.annIdx = -2; // forces the "change slide" path with animation
+    st.slidePreview = keep;
+    st.update(this.left(), true);
   }
 
   paneTimer(pane) {
@@ -784,13 +843,14 @@ export class Editor {
     const bg = this.cfg.bg;
     const cards = h('div', { class: 'cards' });
     const epicCards = h('div', { class: 'cards' });
+    const stillCards = h('div', { class: 'cards' });
     for (const s of SCENE_LIST) {
       const cv = h('canvas', { width: 192, height: 108, 'aria-hidden': 'true' });
       const card = h('button', { class: 'card', type: 'button', 'aria-pressed': String(bg.scene === s.id), 'aria-label': `${s.name}, ${s.feel}` },
         h('span', { class: 'thumb' }, cv),
         h('span', { class: 'meta' }, h('b', { text: s.name }), h('small', { text: s.feel })));
       card.onclick = () => { bg.scene = s.id; this.commit(true, true); };
-      (s.feel === 'Epic' ? epicCards : cards).append(card);
+      (s.feel === 'Epic' ? epicCards : s.feel === 'Still' ? stillCards : cards).append(card);
       requestAnimationFrame(() => renderStill(cv, { ...bg, scene: s.id }, 5));
     }
     pane.append(group('Livestream overlay', null,
@@ -803,6 +863,7 @@ export class Editor {
     pane.append(
       group('Epic', 'Big and bold. Made to grab the room and look great on a livestream.', epicCards),
       group('Calm and classic', 'Softer motion that sits quietly behind your words.', cards),
+      group('Still', 'No motion at all. Easiest to read, and easy on older computers.', stillCards),
     );
 
     const sw = h('div', { class: 'swatches' });

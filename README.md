@@ -13,7 +13,9 @@ A free, animated countdown timer for churches. Pick a time, add your own words a
 - **Works without internet.** After the first visit, the app is saved on the device, so a Wi-Fi drop won't blank the church screen. You can also install it like an app.
 - **QR code** on the Share tab, so a volunteer can open the countdown on a phone or the booth computer.
 - **Numbers only** if you want. Remove all words, or hide the numbers and keep the words.
-- **18 background animations.**
+- **26 backgrounds.** Moving and still ones, including soft lights, waves, color drift, solid color, gradient, spotlight, and color corners.
+- **Per-slide looks.** Each announcement slide (and each worship song) can have its own background and its own way of coming in (fade, rise, zoom, slide, blur, or drop), or use one for all.
+- **Original 18 animations.**
   - **Epic:** lightspeed, arena lights, glory rays, glory clouds, light tunnel, heartbeat, galaxy, and fireworks. Big, bold motion made for the room and the livestream.
   - **Calm and classic:** soft glow, candlelight, snowfall, still waters, morning light, northern lights, rising embers, night sky, stained glass, and halo rings.
   - Pick colors, speed, and how much is going on.

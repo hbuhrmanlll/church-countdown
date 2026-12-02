@@ -2,7 +2,7 @@
 // Used by both the editor preview and the full-screen display, so what you
 // see in the editor is what shows on the screen.
 
-import { FONTS, splitTime, weeklyTarget } from './config.js';
+import { FONTS, splitTime, weeklyTarget, animFrames } from './config.js';
 import { SceneRunner, hexToRgb } from './scenes.js';
 
 const el = (tag, cls) => { const e = document.createElement(tag); if (cls) e.className = cls; return e; };
@@ -156,7 +156,8 @@ export class Stage {
 
   setConfig(cfg) {
     this.cfg = cfg;
-    this.scene.set(cfg.bg);
+    this.bgKey = null;
+    if (!this.annOn) this.applyBg(cfg.bg, false);
     this.dim.style.background = `rgba(0,0,0,${cfg.bg.dim / 100})`;
     this.root.classList.toggle('clear', !!cfg.bg.clear);
     this.syncRun();
@@ -354,6 +355,18 @@ export class Stage {
     this.annIdx = -1; // redraw the current slide
   }
 
+  // Switch the moving background, with a quick dip when asked.
+  applyBg(bg, fade) {
+    const key = JSON.stringify(bg);
+    if (key === this.bgKey) return;
+    this.bgKey = key;
+    if (fade && this.canvas.animate) {
+      this.canvas.animate([{ opacity: 1 }, { opacity: 0.15, offset: 0.4 }, { opacity: 1 }], { duration: 900, easing: 'ease-in-out' });
+      clearTimeout(this.bgT);
+      this.bgT = setTimeout(() => this.scene.set(bg), 360);
+    } else this.scene.set(bg);
+  }
+
   // Are the announcement slides showing right now?
   slidesActive(left) {
     const sl = this.cfg.slides;
@@ -374,15 +387,23 @@ export class Stage {
       const first = this.annIdx === -1;
       this.annIdx = idx;
       const s = sl.list[idx];
-      this.annTitle.textContent = s.title;
-      this.annBody.textContent = s.body;
-      this.annTitle.hidden = !s.title;
-      this.annBody.hidden = !s.body;
-      if (!first && this.annCard.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        this.annCard.animate([
-          { opacity: 0, transform: 'translate(-50%, -50%) translateY(0.6em)', filter: 'blur(0.08em)' },
-          { opacity: 1, transform: 'translate(-50%, -50%)', filter: 'blur(0)' },
-        ], { duration: 700, easing: 'cubic-bezier(.2,.8,.2,1)' });
+      const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const swap = () => {
+        this.annTitle.textContent = s.title;
+        this.annBody.textContent = s.body;
+        this.annTitle.hidden = !s.title;
+        this.annBody.hidden = !s.body;
+        this.applyBg(s.bg ? { ...this.cfg.bg, ...s.bg } : this.cfg.bg, !first && !reduced);
+        if (!first && !reduced && this.annCard.animate) {
+          this.annCard.animate(animFrames(s.anim || sl.anim, 'translate(-50%, -50%)'), { duration: 800, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' });
+        }
+      };
+      clearTimeout(this.swapT);
+      if (first || reduced || !this.annCard.animate) swap();
+      else {
+        // The old slide fades away, then the new one comes in.
+        this.annCard.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, easing: 'ease-in', fill: 'forwards' });
+        this.swapT = setTimeout(() => { this.annCard.getAnimations().forEach((a) => a.cancel()); swap(); }, 250);
       }
     }
     const p = splitTime(this.slidePreview != null && left <= 0 ? this.previewLeft() * 4 : left);
@@ -402,7 +423,11 @@ export class Stage {
     const shownLeft = this.force === 'after' ? 0 : this.force === 'before' && left <= 0 ? this.previewLeft() : left;
     const p = splitTime(shownLeft);
     const annOn = phase === 'before' && this.slidesActive(left);
-    if (annOn !== !!this.annOn) { this.annOn = annOn; this.root.classList.toggle('ann-on', annOn); }
+    if (annOn !== !!this.annOn) {
+      this.annOn = annOn;
+      this.root.classList.toggle('ann-on', annOn);
+      if (!annOn) { this.annIdx = -1; this.applyBg(this.cfg.bg, !matchMedia('(prefers-reduced-motion: reduce)').matches); }
+    }
     if (annOn) this.showSlide(left);
     if (phase !== this.phase) {
       const was = this.phase;

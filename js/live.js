@@ -1,7 +1,7 @@
 // Shared pieces for Worship mode: the lyric screen, lyric splitting, and the
 // saved service plan. Used by the control screen and the projector window.
 import { SceneRunner } from './scenes.js';
-import { FONTS, PALETTES, SCENE_LIST } from './config.js';
+import { FONTS, PALETTES, SCENE_LIST, ANIMS, animFrames, cleanBg } from './config.js';
 
 export const CHANNEL = 'kairos-live';
 const PLAN_KEY = 'kairos.service.v1';
@@ -40,7 +40,7 @@ export function slidesFor(item) {
 // ---------------------------------------------------------------- saved plan
 export function defaultLook() {
   const p = PALETTES.find((x) => x.id === 'midnight');
-  return { scene: 'aurora', palette: p.id, base: p.base, c1: p.c1, c2: p.c2, c3: p.c3, speed: 0.6, amount: 50, dim: 35, build: false, clear: false, font: 'outfit', upper: false };
+  return { scene: 'aurora', palette: p.id, base: p.base, c1: p.c1, c2: p.c2, c3: p.c3, speed: 0.6, amount: 50, dim: 35, build: false, clear: false, font: 'outfit', upper: false, anim: 'fade' };
 }
 
 let idn = 0;
@@ -77,6 +77,7 @@ export function cleanPlan(input) {
       type: x.type === 'song' ? 'song' : 'text',
       title: str(x.title, PLAN_LIMITS.title),
       text: str(x.text, PLAN_LIMITS.text),
+      bg: cleanBg(x.bg),
     })),
     look: {
       scene: SCENE_LIST.some((s) => s.id === look.scene) ? look.scene : d.scene,
@@ -89,8 +90,14 @@ export function cleanPlan(input) {
       clear: look.clear === true,
       font: Object.keys(FONTS).includes(look.font) ? look.font : d.font,
       upper: look.upper === true,
+      anim: ANIMS.some((a) => a.id === look.anim) ? look.anim : d.anim,
     },
   };
+}
+
+// The look for one item: the plan's look, with the item's own background if it has one.
+export function lookFor(plan, item) {
+  return item && item.bg ? { ...plan.look, ...item.bg } : plan.look;
 }
 
 export function loadPlan() {
@@ -127,10 +134,17 @@ export class LiveView {
   }
 
   setLook(look) {
+    const prev = this.look;
     this.look = look;
     this.root.classList.toggle('clear-bg', !!look.clear);
     if (look.clear) this.scene.stop();
-    this.scene.set(look);
+    const changed = prev && ['scene', 'base', 'c1', 'c2', 'c3'].some((k) => prev[k] !== look[k]);
+    if (changed && this.animate && this.canvas.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      // A soft dip, so a new background doesn't just pop in.
+      this.canvas.animate([{ opacity: 1 }, { opacity: 0.1, offset: 0.4 }, { opacity: 1 }], { duration: 900, easing: 'ease-in-out' });
+      clearTimeout(this.lookT);
+      this.lookT = setTimeout(() => this.scene.set(this.look), 360);
+    } else this.scene.set(look);
     if (!look.clear && this.animate) this.scene.start();
     this.dim.style.background = `rgba(0,0,0,${look.dim / 100})`;
     for (const t of [this.textA, this.textB]) {
@@ -152,6 +166,9 @@ export class LiveView {
     this.cur.classList.remove('on');
     this.cur = next;
     this.fit(next);
+    if (this.animate && text && next.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      next.animate(animFrames((this.look && this.look.anim) || 'fade', 'translate(-50%, -50%)'), { duration: 650, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    }
   }
 
   // Make the words as big as they can be while still fitting.

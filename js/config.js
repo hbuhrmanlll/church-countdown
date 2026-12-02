@@ -2,7 +2,7 @@
 // Everything that comes from a link is treated as untrusted and rebuilt from
 // known-good values. Nothing from a link is ever inserted as HTML.
 
-export const APP_VERSION = '1.4.0';
+export const APP_VERSION = '1.5.0';
 
 export const FONTS = {
   outfit: { name: 'Outfit', css: "'Outfit', system-ui, sans-serif", weights: [300, 400, 500, 600, 700, 800] },
@@ -36,7 +36,14 @@ export const SCENE_LIST = [
   { id: 'heartbeat', name: 'Heartbeat', feel: 'Epic' },
   { id: 'galaxy', name: 'Galaxy', feel: 'Epic' },
   { id: 'fireworks', name: 'Fireworks', feel: 'Epic' },
-  { id: 'none', name: 'No animation', feel: 'Still' },
+  { id: 'bokeh', name: 'Soft lights', feel: 'Gentle' },
+  { id: 'waves', name: 'Waves', feel: 'Gentle' },
+  { id: 'drift', name: 'Color drift', feel: 'Gentle' },
+  { id: 'none', name: 'Still glow', feel: 'Still' },
+  { id: 'solid', name: 'Solid color', feel: 'Still' },
+  { id: 'gradient', name: 'Gradient', feel: 'Still' },
+  { id: 'spotlight', name: 'Spotlight', feel: 'Still' },
+  { id: 'corners', name: 'Color corners', feel: 'Still' },
 ];
 
 export const PALETTES = [
@@ -52,6 +59,29 @@ export const PALETTES = [
   { id: 'royal', name: 'Royal', base: '#050a24', c1: '#2b55ff', c2: '#ffd36b', c3: '#8fb1ff' },
   { id: 'mono', name: 'Silver', base: '#0d0f12', c1: '#5d6673', c2: '#e9edf2', c3: '#9aa4b1' },
 ];
+
+// How a slide (or song words) comes onto the screen.
+export const ANIMS = [
+  { id: 'fade', name: 'Fade in' },
+  { id: 'rise', name: 'Rise up' },
+  { id: 'zoom', name: 'Zoom in' },
+  { id: 'slide', name: 'Slide in from the right' },
+  { id: 'blur', name: 'Blur into focus' },
+  { id: 'drop', name: 'Drop in and bounce' },
+];
+
+// Keyframes for each animation. `base` is the element's resting transform.
+export function animFrames(kind, base = '') {
+  const b = (t) => (base + ' ' + t).trim() || 'none';
+  switch (kind) {
+    case 'rise': return [{ opacity: 0, transform: b('translateY(0.6em)') }, { opacity: 1, transform: b('') }];
+    case 'zoom': return [{ opacity: 0, transform: b('scale(.82)') }, { opacity: 1, transform: b('scale(1.02)'), offset: 0.7 }, { opacity: 1, transform: b('') }];
+    case 'slide': return [{ opacity: 0, transform: b('translateX(1.4em)') }, { opacity: 1, transform: b('') }];
+    case 'blur': return [{ opacity: 0, filter: 'blur(0.3em)', transform: b('scale(1.04)') }, { opacity: 1, filter: 'blur(0)', transform: b('') }];
+    case 'drop': return [{ opacity: 0, transform: b('translateY(-1em)') }, { opacity: 1, transform: b('translateY(0.08em)'), offset: 0.65 }, { opacity: 1, transform: b('') }];
+    default: return [{ opacity: 0 }, { opacity: 1 }];
+  }
+}
 
 export const LIMITS = {
   maxTexts: 12,
@@ -75,6 +105,7 @@ const ENUMS = {
   align: ['left', 'center', 'right'],
   show: ['always', 'before', 'after'],
   bar: ['bottom', 'right', 'top'],
+  anim: ['fade', 'rise', 'zoom', 'slide', 'blur', 'drop'],
   scene: SCENE_LIST.map((s) => s.id),
   fonts: Object.keys(FONTS),
 };
@@ -183,6 +214,18 @@ export function defaultSlides() {
     label: 'Service starts in',
     font: 'fraunces',
     color: '#ffffff',
+    anim: 'rise',
+  };
+}
+
+// A background for one slide or song. Null means "same as the main one".
+export function cleanBg(b) {
+  if (!isObj(b) || !ENUMS.scene.includes(b.scene)) return null;
+  const d = PALETTES[0];
+  return {
+    scene: b.scene,
+    palette: typeof b.palette === 'string' && /^[a-z]{1,16}$/.test(b.palette) ? b.palette : 'custom',
+    base: color(b.base, d.base), c1: color(b.c1, d.c1), c2: color(b.c2, d.c2), c3: color(b.c3, d.c3),
   };
 }
 
@@ -249,6 +292,8 @@ export function sanitize(input) {
     ? sl.list.slice(0, LIMITS.maxSlides).filter(isObj).map((x) => ({
       title: str(x.title, '', LIMITS.maxSlideTitle),
       body: str(x.body, '', LIMITS.maxSlideBody),
+      bg: cleanBg(x.bg),
+      anim: x.anim === '' || x.anim == null ? '' : oneOf(x.anim, ENUMS.anim, ''),
     }))
     : ds.list;
   const timerFont = oneOf(tm.font, ENUMS.fonts, d.timer.font);
@@ -325,6 +370,7 @@ export function sanitize(input) {
       label: str(sl.label, ds.label, LIMITS.maxLabelLen * 2),
       font: oneOf(sl.font, ENUMS.fonts, ds.font),
       color: color(sl.color, ds.color),
+      anim: oneOf(sl.anim, ENUMS.anim, ds.anim),
     },
   };
 }
