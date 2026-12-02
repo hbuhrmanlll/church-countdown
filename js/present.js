@@ -1,16 +1,16 @@
 // Worship mode control screen: the service plan on the left, the slides in
 // the middle, and what the projector shows on the right.
-import { h, selectRow } from './ui.js';
-import { FONTS, PALETTES, ANIMS } from './config.js';
-import { sceneGroups, loadDraft } from './editor.js';
-import { mediaPicker, chooseFile } from './mediaui.js';
-import { mediaUrl, mediaInfo } from './media.js';
-import { Stage, Clock, unlockAudio, playChime } from './render.js';
-import { sanitize } from './config.js';
+import { h, selectRow } from './ui.js?v=1.8.1';
+import { FONTS, PALETTES, ANIMS } from './config.js?v=1.8.1';
+import { sceneGroups, loadDraft } from './editor.js?v=1.8.1';
+import { mediaPicker, chooseFile } from './mediaui.js?v=1.8.1';
+import { mediaUrl, mediaInfo } from './media.js?v=1.8.1';
+import { Stage, Clock, unlockAudio, playChime } from './render.js?v=1.8.1';
+import { sanitize } from './config.js?v=1.8.1';
 import {
   CHANNEL, PLAN_LIMITS, LIB_LIMITS, LiveView, slidesFor, loadPlan, savePlan, cleanPlan, itemId, lookFor,
   library, setLibrary, saveLibrary, songById, songFor, itemTitle, isVideoItem, youtubeId, youtubeStart, songSlides, cleanSong, cleanLibrary, migratePlan, parsePasted,
-} from './live.js';
+} from './live.js?v=1.8.1';
 
 const toast = (text, action, onAction) => window.dispatchEvent(new CustomEvent('kairos:toast', { detail: { text, action, onAction } }));
 
@@ -220,11 +220,13 @@ export class Presenter {
 
     r.append(
       h('header', { class: 'topbar' },
-        h('a', { class: 'brand', href: './', 'aria-label': 'Back to the countdown maker' },
-          h('img', { src: 'assets/icon.svg', alt: '', width: 28, height: 28 }), h('span', { text: 'Kairos' }), h('span', { class: 'brand-sub', text: 'Worship' })),
+        h('a', { class: 'brand', href: '#', 'aria-label': 'Kairos home' },
+          h('img', { src: 'assets/icon.svg', alt: '', width: 28, height: 28 }), h('span', { text: 'Kairos' })),
+        h('nav', { class: 'mode-switch', 'aria-label': 'Switch between countdown and worship' },
+          h('a', { href: '#' }, 'Countdown'), h('a', { href: '#worship', 'aria-current': 'page' }, 'Worship')),
         h('div', { class: 'top-actions' },
           h('button', { class: 'btn ghost install-btn', type: 'button', hidden: true, text: 'Install app' }),
-          h('a', { class: 'btn ghost', href: './', target: '_blank', rel: 'noopener', title: 'Opens in a new tab so you can keep working here', text: 'Edit countdown and slides' }),
+
           h('button', { class: 'btn primary', type: 'button', onclick: () => this.openOutput() }, svgIcon('screen'), h('span', { text: 'Open projector screen' })),
         )),
       h('main', { class: 'pr-work' },

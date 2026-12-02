@@ -1,8 +1,8 @@
 // Starts the app: picks editor or display from the link, and wires shared bits.
-import { APP_VERSION, decodeConfig, encodeConfig } from './config.js';
-import { Stage, Clock, unlockAudio, audioReady, playChime } from './render.js';
-import { Editor, loadDraft } from './editor.js';
-import { TEMPLATES } from './templates.js';
+import { APP_VERSION, decodeConfig, encodeConfig } from './config.js?v=1.8.1';
+import { Stage, Clock, unlockAudio, audioReady, playChime } from './render.js?v=1.8.1';
+import { Editor, loadDraft } from './editor.js?v=1.8.1';
+import { TEMPLATES } from './templates.js?v=1.8.1';
 
 const $ = (id) => document.getElementById(id);
 let editor = null;
@@ -191,7 +191,7 @@ async function route() {
   const hash = location.hash.slice(1);
   // Worship mode: the control screen and the projector window.
   if (hash === 'worship' || hash === 'output') {
-    const { Presenter, Projector } = await import('./present.js');
+    const { Presenter, Projector } = await import('./present.js?v=1.8.1');
     if (display) { display.destroy(); display = null; $('display').hidden = true; }
     if (editor) { $('editor').hidden = true; editor.stage.stop(); }
     $('errorView').hidden = true;
