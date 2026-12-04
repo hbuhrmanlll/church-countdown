@@ -3,21 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https://i.ytimg.com; font-src 'self'; connect-src 'self'; media-src 'self' blob:; frame-src https://www.youtube-nocookie.com; object-src 'none'; base-uri 'none'; form-action 'none'; manifest-src 'self'; worker-src 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https://i.ytimg.com; font-src 'self'; connect-src 'self' https://lrclib.net https://bible.helloao.org https://rest.api.bible; media-src 'self' blob:; frame-src https://www.youtube-nocookie.com; object-src 'none'; base-uri 'none'; form-action 'none'; manifest-src 'self'; worker-src 'self'">
   <meta name="referrer" content="no-referrer">
-  <meta name="description" content="Make a beautiful animated countdown for church. Pick a time, add your words, choose a background, and share it as a link.">
+  <meta name="description" content="Free church presentation app: song words, a countdown with announcements, and a stage screen. No account needed.">
   <meta name="theme-color" content="#0b1026">
-  <title>Kairos Countdown</title>
+  <title>Jericho</title>
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="Kairos">
+  <meta name="apple-mobile-web-app-title" content="Jericho">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="stylesheet" href="css/fonts.css">
-  <link rel="stylesheet" href="css/app.css?v=1.9.0">
-  <script type="module" src="js/main.js?v=1.9.0"></script>
+  <link rel="stylesheet" href="css/app.css?v=2.0.0">
+  <script type="module" src="js/main.js?v=2.0.0"></script>
 </head>
 <body>
   <noscript><p class="noscript">This countdown needs JavaScript turned on.</p></noscript>
@@ -26,19 +26,19 @@
   <div id="splash" class="splash" hidden>
     <div class="splash-inner">
       <div class="studio-logo" data-placeholder="third-heaven-studios-logo">Third Heaven Studios</div>
-      <p class="splash-app">Kairos Countdown</p>
+      <p class="splash-app">Jericho</p>
     </div>
   </div>
 
   <!-- ================= EDITOR ================= -->
   <div id="editor" class="editor" hidden>
     <header class="topbar">
-      <a class="brand" href="#" aria-label="Kairos home">
-        <img src="assets/icon.svg" alt="" width="28" height="28">
-        <span>Kairos</span>
+      <a class="brand" href="#" aria-label="Jericho home">
+        <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18"/><path d="M5 20V10l2-2 2 2v10"/><path d="M15 20V10l2-2 2 2v10"/><path d="M9 14h6"/><path d="M9 17h6"/></svg>
+        <span>Jericho</span>
       </a>
-      <nav class="mode-switch" aria-label="Switch between countdown and worship">
-        <a href="#" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16z"/><path d="M12 9v4l2.5 2"/><path d="M10 2h4"/></svg><span>Countdown</span></a>
+      <nav class="mode-switch" aria-label="Switch between Timer &amp; Announcements and Worship">
+        <a href="#" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16z"/><path d="M12 9v4l2.5 2"/><path d="M10 2h4"/></svg><span>Timer &amp; Announcements</span></a>
         <a href="#worship"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><span>Worship</span></a>
       </nav>
       <div class="top-actions">
@@ -146,6 +146,8 @@
   <!-- ================= WORSHIP MODE ================= -->
   <div id="present" class="present" hidden></div>
   <div id="output" class="output" hidden></div>
+  <div id="stageView" class="stage-view" hidden></div>
+  <div id="lowerView" class="lower-view" hidden></div>
 
   <div id="errorView" class="error-view" hidden>
     <div class="error-card">
@@ -159,9 +161,10 @@
   <dialog id="aboutDlg" class="dlg" aria-labelledby="aboutTitle">
     <form method="dialog" class="dlg-body">
       <div class="studio-logo small" data-placeholder="third-heaven-studios-logo">Third Heaven Studios</div>
-      <h2 id="aboutTitle">Kairos Countdown</h2>
+      <h2 id="aboutTitle">Jericho</h2>
       <p class="muted">Version <span id="verText"></span></p>
-      <p>A free countdown for churches. Your settings live inside the link, so nothing is stored on a server and no account is needed.</p>
+      <p>A free presentation app for churches: song words, a countdown with announcements, and a stage screen. Everything is saved on your own computer. There are no accounts, and nothing is stored on a server.</p>
+      <p class="muted small">Named for the walls of Jericho (Joshua 6), where God’s people simply followed His plan, step by step.</p>
       <p>Made by Third Heaven Studios.</p>
       <p class="muted small">Fonts are used under the SIL Open Font License. See the <a href="https://github.com/hbuhrmanlll/church-countdown" target="_blank" rel="noopener noreferrer">project page</a> for details.</p>
       <p class="muted small">&copy; <span id="yearText"></span> Third Heaven Studios</p>

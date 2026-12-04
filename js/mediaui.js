@@ -1,6 +1,6 @@
 // Picker for your own pictures and videos: thumbnails of what's saved, plus an Add button.
-import { h } from './ui.js?v=1.9.0';
-import { addMedia, listMedia, mediaUrl, deleteMedia, onMediaChange, formatSize } from './media.js?v=1.9.0';
+import { h } from './ui.js?v=2.0.0';
+import { addMedia, listMedia, mediaUrl, deleteMedia, onMediaChange, formatSize } from './media.js?v=2.0.0';
 
 const toast = (text) => window.dispatchEvent(new CustomEvent('kairos:toast', { detail: { text } }));
 
@@ -28,7 +28,7 @@ export function mediaPicker({ get, set, kinds = ['image', 'video'] }) {
   const addBtn = h('button', { class: 'btn small primary', type: 'button', text: addLabel,
     onclick: async () => { const id = await chooseFile(accept); if (id) { set(id); fill(); } } });
   const root = h('div', { class: 'media-picker' }, grid, h('div', { class: 'btn-row' }, addBtn),
-    h('p', { class: 'hint', text: 'Saved on this computer only, so it works without internet. Share links and backup files do not include your pictures or videos.' }));
+    h('p', { class: 'hint', text: 'Saved on this computer only, so it works without internet. Share links don’t include them, but Settings → Backup can.' }));
 
   const fill = async () => {
     const all = (await listMedia()).filter((m) => kinds.includes(m.kind));

@@ -1,8 +1,8 @@
 // Starts the app: picks editor or display from the link, and wires shared bits.
-import { APP_VERSION, decodeConfig, encodeConfig } from './config.js?v=1.9.0';
-import { Stage, Clock, unlockAudio, audioReady, playChime } from './render.js?v=1.9.0';
-import { Editor, loadDraft } from './editor.js?v=1.9.0';
-import { TEMPLATES } from './templates.js?v=1.9.0';
+import { APP_VERSION, decodeConfig, encodeConfig } from './config.js?v=2.0.0';
+import { Stage, Clock, unlockAudio, audioReady, playChime } from './render.js?v=2.0.0';
+import { Editor, loadDraft } from './editor.js?v=2.0.0';
+import { TEMPLATES } from './templates.js?v=2.0.0';
 
 const $ = (id) => document.getElementById(id);
 let editor = null;
@@ -186,12 +186,36 @@ class Display {
 // ---------------------------------------------------------------- routing
 let presenter = null;
 let projector = null;
+let stageScreen = null;
+let lowerThird = null;
 
 async function route() {
   const hash = location.hash.slice(1);
   // Worship mode: the control screen and the projector window.
+  if (hash === 'lower') {
+    const { LowerThird } = await import('./lowerthird.js?v=2.0.0');
+    if (display) { display.destroy(); display = null; $('display').hidden = true; }
+    if (editor) { $('editor').hidden = true; editor.stage.stop(); }
+    if (presenter) presenter.hide();
+    $('errorView').hidden = true; $('present').hidden = true; $('output').hidden = true; $('stageView').hidden = true;
+    $('lowerView').hidden = false;
+    if (!lowerThird) lowerThird = new LowerThird($('lowerView'));
+    return;
+  }
+  $('lowerView').hidden = true;
+  if (hash === 'stage') {
+    const { StageScreen } = await import('./stagescreen.js?v=2.0.0');
+    if (display) { display.destroy(); display = null; $('display').hidden = true; }
+    if (editor) { $('editor').hidden = true; editor.stage.stop(); }
+    if (presenter) presenter.hide();
+    $('errorView').hidden = true; $('present').hidden = true; $('output').hidden = true;
+    $('stageView').hidden = false;
+    if (!stageScreen) stageScreen = new StageScreen($('stageView'));
+    return;
+  }
+  $('stageView').hidden = true;
   if (hash === 'worship' || hash === 'output') {
-    const { Presenter, Projector } = await import('./present.js?v=1.9.0');
+    const { Presenter, Projector } = await import('./present.js?v=2.0.0');
     if (display) { display.destroy(); display = null; $('display').hidden = true; }
     if (editor) { $('editor').hidden = true; editor.stage.stop(); }
     $('errorView').hidden = true;
@@ -201,7 +225,7 @@ async function route() {
       if (!projector) projector = new Projector($('output'));
     } else {
       $('output').hidden = true;
-      document.title = 'Kairos Worship';
+      document.title = 'Jericho · Worship';
       if (!presenter) presenter = new Presenter($('present'));
       presenter.show();
     }
@@ -234,7 +258,7 @@ async function route() {
     history.replaceState(null, '', location.pathname);
   }
   $('editor').hidden = false;
-  document.title = 'Kairos Countdown';
+  document.title = 'Jericho · Timer & Announcements';
   if (!editor) {
     splash();
     const draft = cfg ? null : loadDraft();
@@ -261,14 +285,14 @@ setupAbout();
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 }
-// "Install app": puts Kairos on this computer with its own icon and window (Chrome and Edge).
+// "Install app": puts Jericho on this computer with its own icon and window (Chrome and Edge).
 let installEvt = null;
 const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
 const syncInstall = () => document.querySelectorAll('.install-btn').forEach((b) => {
   b.hidden = !installEvt || installed();
   if (!b.dataset.wired) {
     b.dataset.wired = '1';
-    b.title = 'Put Kairos on this computer like a regular app. It opens in its own window and works without internet.';
+    b.title = 'Put Jericho on this computer like a regular app. It opens in its own window and works without internet.';
     b.addEventListener('click', async () => {
       if (!installEvt) return;
       installEvt.prompt();
@@ -282,6 +306,13 @@ window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); inst
 window.addEventListener('appinstalled', () => { installEvt = null; syncInstall(); });
 window.addEventListener('kairos:install-check', syncInstall);
 window.addEventListener('hashchange', route);
+// A backup file brought back the Timer & Announcements show: load it into the editor too.
+window.addEventListener('kairos:draft-restored', (e) => {
+  if (!editor || !e.detail) return;
+  editor.cfg = e.detail;
+  editor.clock.reset();
+  editor.commit(true, true);
+});
 // Wait for fonts so digit widths measure right, but never block more than a moment.
 const fontsLoaded = document.fonts ? Promise.all([...document.fonts].map((f) => f.load().catch(() => null))) : Promise.resolve();
 Promise.race([fontsLoaded, new Promise((r) => setTimeout(r, 1500))]).then(route);
