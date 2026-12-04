@@ -1,33 +1,36 @@
 // Worship mode control screen ("Run the service"): the Schedule on the left,
 // Pre-stage in the middle (get an item ready, click a slide to show it), and
 // On stage on the right (exactly what the projector shows, with Next and Back).
-import { h, selectRow } from './ui.js?v=2.0.0';
-import { FONTS, PALETTES, ANIMS, sanitize } from './config.js?v=2.0.0';
-import { sceneGroups, loadDraft } from './editor.js?v=2.0.0';
-import { mediaPicker } from './mediaui.js?v=2.0.0';
-import { mediaUrl, mediaInfo, exportMedia, importMedia, formatSize } from './media.js?v=2.0.0';
-import { Stage, Clock, unlockAudio, playChime } from './render.js?v=2.0.0';
+import { h, selectRow } from './ui.js?v=2.1.0';
+import { FONTS, PALETTES, ANIMS, sanitize } from './config.js?v=2.1.0';
+import { sceneGroups, loadDraft } from './editor.js?v=2.1.0';
+import { mediaPicker } from './mediaui.js?v=2.1.0';
+import { mediaUrl, mediaInfo, exportMedia, importMedia, formatSize, cleanGroups } from './media.js?v=2.1.0';
+import { openSlideImport } from './slideimport.js?v=2.1.0';
+import { Stage, Clock, unlockAudio, playChime } from './render.js?v=2.1.0';
 import {
   CHANNEL, PLAN_LIMITS, LIB_LIMITS, LiveView, slidesFor, loadPlan, savePlan, cleanPlan, itemId, lookFor, timerItem, replaceSlideText,
   library, setLibrary, saveLibrary, songById, songFor, itemTitle, isVideoItem, youtubeId, youtubeStart, songSlides, cleanSong, cleanLibrary, migratePlan, parsePasted,
-} from './live.js?v=2.0.0';
-import { logSongUse, songReport, reportCsv, songLog, mergeSongLog, today } from './songlog.js?v=2.0.0';
-import { openFindSong } from './findsong.js?v=2.0.0';
-import { openHelp, startTour, tourDone, keysList } from './help.js?v=2.0.0';
-import { FREE_VERSIONS, parseRef, refLabel, getVerses, listKeyBibles, errorText } from './bible.js?v=2.0.0';
+} from './live.js?v=2.1.0';
+import { logSongUse, songReport, reportCsv, songLog, mergeSongLog, today } from './songlog.js?v=2.1.0';
+import { openFindSong } from './findsong.js?v=2.1.0';
+import { openHelp, startTour, tourDone, keysList } from './help.js?v=2.1.0';
+import { FREE_VERSIONS, parseRef, refLabel, getVerses, listKeyBibles, errorText } from './bible.js?v=2.1.0';
 
 const toast = (text, action, onAction) => window.dispatchEvent(new CustomEvent('kairos:toast', { detail: { text, action, onAction } }));
 const DRAFT_KEY = 'kairos.draft.v1';
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const fontOptions = Object.entries(FONTS).filter(([k]) => k !== 'greatvibes').map(([k, f]) => ({ value: k, label: f.name }));
-const KIND = { song: 'Song', text: 'Words', video: 'Video', youtube: 'YouTube video', timer: 'Countdown and announcements', verse: 'Bible verse' };
+const KIND = { song: 'Song', text: 'Words', video: 'Video', youtube: 'YouTube video', timer: 'Countdown and announcements', verse: 'Bible verse', deck: 'Slides' };
 
 export class Presenter {
   constructor(root) {
     this.root = root;
     this.plan = loadPlan();
     if (migratePlan(this.plan)) savePlan(this.plan);
+    // Clear out pictures from imported decks that are no longer in the Schedule.
+    cleanGroups(new Set(this.plan.items.filter((x) => x.type === 'deck').map((x) => x.id))).catch(() => {});
     this.leftTab = 'plan';
     this.libSel = null;
     this.libQuery = '';
@@ -104,11 +107,11 @@ export class Presenter {
     const n = this.nextInfo();
     return {
       type: 'state', screen: this.screen, video,
-      text: s && !s.timer ? s.text : '', sub: (s && s.sub) || '', credit: (s && s.credit) || '',
+      text: s && !s.timer ? s.text : '', sub: (s && s.sub) || '', credit: (s && s.credit) || '', pic: (s && s.pic) || '',
       black: this.black, clear: this.clear, logo: this.logo, logoId: library().settings.logo || '',
       look: lookFor(this.plan, lit),
       itemTitle: lit ? itemTitle(lit) : '', label: (s && s.label) || '',
-      next: n.slide ? { text: n.slide.timer ? '' : n.slide.text, sub: n.slide.sub || '', label: n.slide.label || '', itemTitle: n.item && n.item.id !== this.live.itemId ? itemTitle(n.item) : '' } : null,
+      next: n.slide ? { text: n.slide.timer ? '' : n.slide.text, sub: n.slide.sub || '', pic: n.slide.pic || '', label: n.slide.label || '', itemTitle: n.item && n.item.id !== this.live.itemId ? itemTitle(n.item) : '' } : null,
     };
   }
 
@@ -371,7 +374,7 @@ export class Presenter {
     startTour([
       { el: () => this.schedCol, title: 'Your Schedule', text: 'Everything in your service, in order. Timer & Announcements is at the top, so your countdown and announcements play before service starts.' },
       { el: () => this.findBtn, title: 'Find a song online', text: 'Search for a song, check the words, and Jericho makes the slides for you, starting with a title slide.' },
-      { el: () => this.addRow, title: 'Add verses, words, and videos', text: 'Press + Verse to add a Bible verse. Type something like John 3:16-18, pick a version, and the slides are made for you. The NLT can be added with a free key in Settings → Bible verses.' },
+      { el: () => this.addRow, title: 'Add verses, slides, and more', text: 'Press + Verse for a Bible verse: type something like John 3:16-18 and the slides are made for you. Press + Slides to bring in the pastor’s PowerPoint, a PDF, or slide pictures.' },
       { el: () => this.preCol, title: 'Pre-stage', text: 'Click any item in the Schedule to get it ready here. Click a slide to put it on stage. See a typo? Press ✎ Edit on that slide, even while it’s live.' },
       { el: () => this.monCol, title: 'On stage', text: 'This is exactly what the projector shows. Press Next (or the Space bar) to go slide by slide. Up next shows what’s coming.' },
       { el: () => this.stageBtn, title: 'Stage screen', text: 'Opens a window for a TV the worship team can see: the words now in big letters, the next words smaller, and the time.' },
@@ -521,6 +524,7 @@ export class Presenter {
         h('button', { class: 'btn small', type: 'button', text: '+ Song', title: 'Add a song from your library', onclick: () => this.addItem('song') }),
         h('button', { class: 'btn small', type: 'button', text: '+ Verse', title: 'Add a Bible verse', onclick: () => this.addItem('verse') }),
         h('button', { class: 'btn small', type: 'button', text: '+ Words', title: 'Welcome, sermon points, anything you type', onclick: () => this.addItem('text') }),
+        h('button', { class: 'btn small', type: 'button', text: '+ Slides', title: 'Add a PowerPoint, a PDF, or slide pictures', onclick: () => this.addItem('deck') }),
         h('button', { class: 'btn small', type: 'button', text: '+ Video', onclick: () => this.addItem('video') }),
         hasTimer ? '' : h('button', { class: 'btn small', type: 'button', text: '+ Timer', title: 'Your Timer & Announcements show', onclick: () => this.addItem('timer') }));
       this.renderPlan();
@@ -659,7 +663,7 @@ export class Presenter {
       list.append(h('li', { class: 'pl-item' + (it.id === this.sel ? ' on' : '') + (isLive ? ' live' : '') + (isNext ? ' next' : '') },
         h('button', { class: 'pl-main', type: 'button', 'aria-current': it.id === this.sel ? 'true' : undefined, onclick: () => { this.sel = it.id; this.editing = null; this.quick = null; this.showBg = false; this.renderPlan(); this.renderSlides(); } },
           h('span', { class: 'pl-num', text: String(i + 1) }),
-          h('span', { class: 'pl-icon', 'aria-hidden': 'true' }, svgIcon(it.type === 'song' ? 'music' : it.type === 'timer' ? 'clock' : it.type === 'verse' ? 'book' : isVideoItem(it) ? 'play' : 'lines')),
+          h('span', { class: 'pl-icon', 'aria-hidden': 'true' }, svgIcon(it.type === 'song' ? 'music' : it.type === 'timer' ? 'clock' : it.type === 'verse' ? 'book' : it.type === 'deck' ? 'deck' : isVideoItem(it) ? 'play' : 'lines')),
           h('span', { class: 'pl-txt' }, h('b', { text: itemTitle(it) }),
             h('small', {}, isLive ? h('span', { class: 'chip live', text: '● On stage' }) : isNext ? h('span', { class: 'chip next', text: 'Up next →' }) : null, meta))),
         h('span', { class: 'pl-move' },
@@ -675,6 +679,23 @@ export class Presenter {
       return;
     }
     if (this.plan.items.length >= PLAN_LIMITS.items) { toast(`The Schedule can hold ${PLAN_LIMITS.items} items.`); return; }
+    if (type === 'deck') {
+      openSlideImport({
+        newId: itemId,
+        onAdd: ({ id, title, pics }) => {
+          const it = cleanPlan({ items: [{ id, type: 'deck', title, pics }] }).items[0];
+          const at = this.plan.items.findIndex((x) => x.id === this.sel);
+          this.plan.items.splice(at < 0 ? this.plan.items.length : at + 1, 0, it);
+          this.sel = it.id;
+          this.editing = null;
+          this.save();
+          this.renderLeft();
+          this.renderSlides();
+          toast(`Added “${title.slice(0, 40)}” to the Schedule.`);
+        },
+      });
+      return;
+    }
     const it = type === 'timer' ? timerItem() : { id: itemId(), type, title: '', text: '', media: '', yt: '', start: 0, loop: false, bg: null, ref: '', ver: '', credit: '', per: 1 };
     const at = type === 'timer' ? -1 : this.plan.items.findIndex((x) => x.id === this.sel);
     this.plan.items.splice(type === 'timer' ? 0 : at < 0 ? this.plan.items.length : at + 1, 0, it);
@@ -742,11 +763,13 @@ export class Presenter {
       scroll().append(h('div', { class: 'empty-state', text: it.type === 'verse' ? 'No verses yet. Press Change verses to add them.' : 'No words yet. Press Edit words to add them.' }));
       return;
     }
-    head.append(h('p', { class: 'hint ps-hint' }, 'Click a slide to put it on stage. See a typo? Press ', h('b', { text: '✎ Edit' }), ' on that slide and fix it, even while it’s live.'));
+    head.append(it.type === 'deck'
+      ? h('p', { class: 'hint ps-hint', text: 'Click a slide to put it on stage, or use Next and Back. These are pictures of the slides, so to change words, fix the deck and add it again.' })
+      : h('p', { class: 'hint ps-hint' }, 'Click a slide to put it on stage. See a typo? Press ', h('b', { text: '✎ Edit' }), ' on that slide and fix it, even while it’s live.'));
     // Jump to: one button for each part of the song.
     const parts = [];
     slides.forEach((s, i) => { const lab = s.label || ''; if (lab && !parts.some((p) => p.label === lab)) parts.push({ label: lab, i }); });
-    if (parts.length > 1) {
+    if (parts.length > 1 && it.type !== 'deck') {
       head.append(h('div', { class: 'jump-row' }, h('span', { class: 'jump-lab', text: 'Jump to:' }),
         ...parts.map((p) => h('button', { class: 'btn small jump', type: 'button', text: p.label, title: `Put ${p.label} on stage`, onclick: () => this.goLive(it.id, p.i) }))));
     }
@@ -837,6 +860,13 @@ export class Presenter {
             h('button', { class: 'btn small', type: 'button', text: 'Cancel', onclick: () => { this.quick = null; this.refreshCards(); } }),
             h('button', { class: 'btn small primary', type: 'button', text: 'Save', onclick: () => this.saveQuick(it, s, ta.value) }))));
       } else {
+        if (s.pic) {
+          const img = h('img', { class: 'ps-pic', alt: '', loading: 'lazy' });
+          mediaUrl(s.pic).then((u) => { if (u) img.src = u; else img.replaceWith(h('span', { class: 'ps-words', text: 'Slide picture missing' })); });
+          card.append(h('button', { class: 'ps-face is-pic', type: 'button', 'aria-label': `Put slide ${i + 1} on stage`, onclick: () => this.goLive(it.id, i) }, img));
+          box.append(card);
+          return;
+        }
         card.append(h('button', { class: 'ps-face', type: 'button', 'aria-label': `Put slide ${i + 1} (${label}) on stage`, style: { background: `linear-gradient(160deg, ${look.c1}66, ${look.base} 72%)` }, onclick: () => this.goLive(it.id, i) },
           h('span', { class: 'ps-words', text: s.text }), s.sub ? h('span', { class: 'ps-sub', text: s.sub }) : null,
           s.credit ? h('span', { class: 'sl-credit', text: 'Credit line' }) : null));
@@ -1243,7 +1273,7 @@ export class Presenter {
   updateNext() {
     const n = this.nextInfo();
     this.nextView.setLook(lookFor(this.plan, n.item));
-    this.nextView.show({ text: n.slide && !n.slide.timer ? n.slide.text : n.slide && n.slide.timer ? 'Timer & Announcements' : '', sub: n.slide ? n.slide.sub : '', credit: '' });
+    this.nextView.show({ text: n.slide && !n.slide.timer ? n.slide.text : n.slide && n.slide.timer ? 'Timer & Announcements' : '', sub: n.slide ? n.slide.sub : '', pic: n.slide ? n.slide.pic || '' : '', credit: '' });
     this.nextLabel.textContent = !n.slide ? 'End of the schedule' : n.item.id !== this.live.itemId ? 'Starts ' + itemTitle(n.item) : `${n.slide.label || 'Slide'} · ${n.idx + 1}`;
   }
 
@@ -1365,6 +1395,8 @@ function gearIcon() {
   return s;
 }
 
+const mediaIdOk = (v) => (typeof v === 'string' && /^m[a-z0-9]{6,30}$/.test(v) ? v : '');
+
 function svgIcon(name = 'screen') {
   const ns = 'http://www.w3.org/2000/svg';
   const s = document.createElementNS(ns, 'svg');
@@ -1375,6 +1407,7 @@ function svgIcon(name = 'screen') {
     clock: ['M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16z', 'M12 9v4l2.5 2', 'M10 2h4'],
     music: ['M9 18V5l12-2v13', 'M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', 'M18 19a3 3 0 1 0 0-6 3 3 0 0 0 0 6z'],
     lines: ['M4 6h16M4 12h16M4 18h10'],
+    deck: ['M3 5h18v12H3z', 'M8 21h8M12 17v4', 'M7 9h6M7 12h10'],
     book: ['M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z', 'M4 19V5', 'M12 7v6M9.5 9.5h5'],
     live: ['M2 7h20v10H2z', 'M5 14h9'],
     play: ['M6 4l14 8-14 8z'],
@@ -1423,7 +1456,7 @@ export class Projector {
         if (key !== this.lookKey) { this.lookKey = key; this.view.setLook(look); }
         document.documentElement.classList.toggle('see-through', look.clear);
         const s = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
-        this.view.show({ text: s(d.text, 2000), sub: s(d.sub, 300), credit: s(d.credit, 600), black: !!d.black, clear: !!d.clear, logo: !!d.logo });
+        this.view.show({ text: s(d.text, 2000), sub: s(d.sub, 300), credit: s(d.credit, 600), pic: mediaIdOk(d.pic), black: !!d.black, clear: !!d.clear, logo: !!d.logo });
       };
       this.chan.postMessage({ type: 'hello', role: 'projector' });
       // Let the control screen know this window is still open.

@@ -878,3 +878,33 @@ button.ps-face:active { transform: scale(.985); }
 .present .topbar { min-width: 0; overflow: hidden; }
 .present .top-actions { min-width: 0; flex-wrap: nowrap; }
 @media (max-width: 1360px) { .present .topbar .btn.ghost:not(.help-btn) span { display: none; } }
+
+/* Imported slides (PowerPoint, PDF, pictures) fill the screen, with black bars if the shape differs. */
+.lv-pic { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; opacity: 0; transition: opacity .35s ease; pointer-events: none; }
+.lv-pic.on { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .lv-pic { transition: none; } }
+.ps-face.is-pic { padding: 0; background: #000; }
+.ps-pic { width: 100%; height: 100%; object-fit: contain; display: block; }
+.ss-pic { max-width: 100%; max-height: 62vh; object-fit: contain; border-radius: 8px; }
+
+/* Add slides (PowerPoint, PDF, pictures) */
+.import-dlg { width: min(860px, calc(100vw - 32px)); }
+.drop-zone { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 150px; padding: 20px; border: 2px dashed var(--line-2); border-radius: 14px; background: var(--ink); color: var(--text); cursor: pointer; font: inherit; text-align: center; }
+.drop-zone b { font-size: 17px; }
+.drop-zone span { color: var(--muted); font-size: 14px; }
+.drop-zone:hover, .drop-zone:focus-visible, .drop-zone.over { border-color: var(--gold); border-style: solid; background: var(--surface-2); }
+.import-ways { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.import-ways > div { padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.import-ways .hint { margin: 6px 0 0; }
+.import-anim { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); }
+.import-status { margin: 4px 0 0; font-weight: 600; }
+.import-bar { height: 10px; border-radius: 99px; background: var(--ink); border: 1px solid var(--line); overflow: hidden; }
+.import-bar span { display: block; height: 100%; width: 0; background: var(--gold); transition: width .2s ease; }
+.import-name { display: grid; gap: 6px; font-weight: 600; font-size: 14px; }
+.import-notes { margin: 0; padding: 10px 12px 10px 30px; border-radius: 10px; background: var(--surface-2); display: grid; gap: 4px; font-size: 14px; }
+.import-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; max-height: 44vh; overflow: auto; padding: 2px; }
+.import-grid figure { margin: 0; display: grid; gap: 4px; }
+.import-grid img { width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #000; border-radius: 8px; border: 1px solid var(--line); }
+.import-grid figcaption { font-size: 12px; color: var(--muted); text-align: center; }
+.form-err { margin: 0; padding: 10px 12px; border-radius: 10px; border: 1px solid #e0525266; background: #e052521a; }
+@media (max-width: 760px) { .import-ways { grid-template-columns: 1fr; } }

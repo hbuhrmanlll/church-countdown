@@ -1,11 +1,12 @@
 // The stage screen: a second window for a TV the worship team can see.
 // It shows the words on screen now in big letters, the next words smaller,
 // and a clock. It only listens to the control screen. It never changes anything.
-import { h } from './ui.js?v=2.0.0';
-import { CHANNEL } from './live.js?v=2.0.0';
-import { loadDraft } from './editor.js?v=2.0.0';
-import { Clock } from './render.js?v=2.0.0';
-import { sanitize } from './config.js?v=2.0.0';
+import { h } from './ui.js?v=2.1.0';
+import { CHANNEL } from './live.js?v=2.1.0';
+import { loadDraft } from './editor.js?v=2.1.0';
+import { Clock } from './render.js?v=2.1.0';
+import { sanitize } from './config.js?v=2.1.0';
+import { mediaUrl } from './media.js?v=2.1.0';
 
 export class StageScreen {
   constructor(root) {
@@ -80,10 +81,21 @@ export class StageScreen {
     else {
       const text = typeof d.text === 'string' ? d.text.slice(0, 2000) : '';
       const sub = typeof d.sub === 'string' ? d.sub.slice(0, 300) : '';
+      const pic = typeof d.pic === 'string' && /^m[a-z0-9]{6,30}$/.test(d.pic) ? d.pic : '';
+      if (pic && !d.clear && !d.logo) {
+        if (this.picId !== pic) {
+          this.picId = pic;
+          const img = h('img', { class: 'ss-pic', alt: (d.label || 'Slide') + ' picture' });
+          mediaUrl(pic).then((u) => { if (u && this.picId === pic) img.src = u; });
+          this.now.replaceChildren(img);
+        }
+      } else {
+      this.picId = '';
       this.now.replaceChildren(...[text ? h('span', { class: 'ss-words', text }) : h('span', { class: 'ss-wait', text: d.video ? 'Video playing' : '—' }), sub ? h('span', { class: 'ss-sub', text: sub }) : null].filter(Boolean));
+      }
     }
     const n = d.next && typeof d.next === 'object' ? d.next : null;
     this.nextLab.textContent = n && n.itemTitle ? 'Up next → ' + String(n.itemTitle).slice(0, 80) : 'Up next →';
-    this.next.textContent = n ? String(n.text || (n.sub ? '' : n.label || '')).slice(0, 1000) + (n.sub ? (n.text ? '\n' : '') + String(n.sub).slice(0, 200) : '') : 'End of the schedule';
+    this.next.textContent = n ? String(n.text || (n.sub ? '' : n.pic ? (n.label || 'Next slide') + ' (picture)' : n.label || '')).slice(0, 1000) + (n.sub ? (n.text ? '\n' : '') + String(n.sub).slice(0, 200) : '') : 'End of the schedule';
   }
 }

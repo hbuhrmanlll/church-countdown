@@ -1,8 +1,9 @@
 // Shared pieces for Worship mode: the lyric screen, lyric splitting, and the
 // saved service plan. Used by the control screen and the projector window.
-import { SceneRunner } from './scenes.js?v=2.0.0';
-import { FONTS, PALETTES, SCENE_LIST, ANIMS, animFrames, cleanBg, mediaId } from './config.js?v=2.0.0';
-import { parseRef, refLabel } from './bible.js?v=2.0.0';
+import { SceneRunner } from './scenes.js?v=2.1.0';
+import { mediaUrl } from './media.js?v=2.1.0';
+import { FONTS, PALETTES, SCENE_LIST, ANIMS, animFrames, cleanBg, mediaId } from './config.js?v=2.1.0';
+import { parseRef, refLabel } from './bible.js?v=2.1.0';
 
 export const CHANNEL = 'kairos-live';
 const PLAN_KEY = 'kairos.service.v1';
@@ -125,6 +126,7 @@ export function itemTitle(item) {
   if (item.type === 'timer') return 'Timer & Announcements';
   if (item.type === 'verse') return item.title || refLabel(parseRef(item.ref)) || 'Bible verse';
   if (item.type === 'youtube') return item.title || 'YouTube video';
+  if (item.type === 'deck') return item.title || 'Slides';
   return item.title || 'Untitled words';
 }
 
@@ -206,6 +208,7 @@ export function slidesFor(item) {
   if (item.type === 'timer') return [{ text: '', label: 'Timer & Announcements', timer: true }];
   if (item.type === 'verse') return verseSlides(item);
   if (isVideoItem(item)) return [{ text: '', label: item.type === 'youtube' ? 'YouTube' : 'Video', video: true }];
+  if (item.type === 'deck') return item.pics.map((pic) => ({ text: '', label: 'Slide', pic }));
   return splitSlides(item.text, 99);
 }
 
@@ -279,7 +282,8 @@ export function cleanPlan(input) {
     v: 2,
     items: items.slice(0, PLAN_LIMITS.items).filter((x) => x && typeof x === 'object').map((x) => ({
       id: typeof x.id === 'string' && /^[a-z0-9]{1,24}$/i.test(x.id) ? x.id : itemId(),
-      type: ['song', 'video', 'youtube', 'timer', 'verse'].includes(x.type) ? x.type : 'text',
+      type: ['song', 'video', 'youtube', 'timer', 'verse', 'deck'].includes(x.type) ? x.type : 'text',
+      pics: Array.isArray(x.pics) ? x.pics.slice(0, 400).map(mediaId).filter(Boolean) : [],
       ref: str(x.ref, 60),
       ver: str(x.ver, 60),
       verKey: str(x.verKey, 60),
@@ -373,7 +377,13 @@ export class LiveView {
     this.black = el('div', 'lv-black');
     this.logo = el('img', 'lv-logo');
     this.logo.alt = '';
-    root.append(this.canvas, this.dim, this.textA, this.textB, this.credit, this.logo, this.black);
+    // Imported slides (PowerPoint or PDF pages) are pictures. Two layers so they cross-fade.
+    this.picA = el('img', 'lv-pic');
+    this.picB = el('img', 'lv-pic');
+    this.picA.alt = ''; this.picB.alt = '';
+    this.picCur = this.picA;
+    this.picId = '';
+    root.append(this.canvas, this.dim, this.textA, this.textB, this.picA, this.picB, this.credit, this.logo, this.black);
     this.cur = this.textA;
     this.scene = new SceneRunner(this.canvas);
     this.shown = null;
@@ -409,11 +419,28 @@ export class LiveView {
     this.root.classList.toggle('logo-on', !!(this.logoOn && this.hasLogo));
   }
 
-  // state: { text, sub, credit, black, clear, logo }
+  async showPic(id) {
+    if (id === this.picId) return;
+    this.picId = id;
+    if (!id) { this.picA.classList.remove('on'); this.picB.classList.remove('on'); return; }
+    const url = await mediaUrl(id);
+    if (this.picId !== id) return;
+    const next = this.picCur === this.picA ? this.picB : this.picA;
+    if (!url) { this.picCur.classList.remove('on'); return; }
+    next.src = url;
+    try { await next.decode(); } catch { /* show it anyway */ }
+    if (this.picId !== id) return;
+    next.classList.add('on');
+    this.picCur.classList.remove('on');
+    this.picCur = next;
+  }
+
+  // state: { text, sub, credit, black, clear, logo, pic }
   show(state) {
     this.logoOn = !!state.logo;
     this.root.classList.toggle('logo-on', !!(this.logoOn && this.hasLogo));
     const hide = state.clear || this.logoOn;
+    this.showPic(hide ? '' : (state.pic || ''));
     const text = hide ? '' : (state.text || '');
     const sub = text && state.sub ? state.sub : '';
     this.root.classList.toggle('is-black', !!state.black);
