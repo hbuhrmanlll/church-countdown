@@ -1,5 +1,5 @@
 // Help page and the first-time tour for the Worship screen.
-import { h } from './ui.js?v=2.0.0';
+import { h } from './ui.js?v=2.1.0';
 
 const TOUR_KEY = 'jericho.tour.v1';
 
@@ -33,6 +33,14 @@ const SECTIONS = [
     'The NIV isn’t in that free plan. For an NIV verse, paste it into the words box yourself.',
     'No internet? Type or paste the verses yourself. A blank line starts a new slide.',
   ]],
+  ['PowerPoint, PDF, and slide pictures', [
+    'Press + Slides in the Schedule, then drop in a PowerPoint (.pptx), a PDF, or pictures of slides.',
+    'PowerPoint: Jericho rebuilds each slide from its words, pictures, shapes, and background. Check them before Sunday. Charts and diagrams may not show.',
+    'PDF: every page comes in exactly as it looks. In PowerPoint, File → Save As → PDF makes one.',
+    'Pictures: for an exact copy, in PowerPoint choose File → Export → PNG → All Slides, then pick all the pictures. They go in order by name.',
+    'Animations don’t carry over. Each slide shows its finished look, with every bullet showing. Add videos with + Video.',
+    'Older .ppt files: open them in PowerPoint and save as .pptx first. Keynote: export to PDF.',
+  ]],
   ['Livestream lyrics bar', [
     'Press Livestream to open a window with the words in a bar over a green background.',
     'In OBS, add a source: Window Capture, and pick the Jericho livestream window.',
@@ -44,7 +52,7 @@ const SECTIONS = [
   ]],
   ['Saving and backups', [
     'Everything saves on this computer by itself, week to week, even if you close the browser.',
-    'Settings → Backup saves one file with your songs, Schedule, timer show, pictures, and song log. Keep it on a USB drive or cloud folder.',
+    'Settings → Backup saves one file with your songs, Schedule, timer show, pictures, imported slides, and song log. Keep it on a USB drive or cloud folder.',
     'Clearing your browser data erases what’s saved on this computer, so save a backup now and then.',
   ]],
   ['CCLI song report', [

@@ -1,6 +1,6 @@
 // Picker for your own pictures and videos: thumbnails of what's saved, plus an Add button.
-import { h } from './ui.js?v=2.0.0';
-import { addMedia, listMedia, mediaUrl, deleteMedia, onMediaChange, formatSize } from './media.js?v=2.0.0';
+import { h } from './ui.js?v=2.1.0';
+import { addMedia, listMedia, mediaUrl, deleteMedia, onMediaChange, formatSize } from './media.js?v=2.1.0';
 
 const toast = (text) => window.dispatchEvent(new CustomEvent('kairos:toast', { detail: { text } }));
 

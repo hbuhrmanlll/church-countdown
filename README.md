@@ -51,6 +51,16 @@ Press **+ Verse**, type a reference like `John 3:16-18`, and press **Get verses*
 - Want the **NLT** or another licensed version? Open **Settings → Bible verses** and follow the steps to get a free API.Bible key. The key stays on this computer and is left out of backups.
 - The **NIV** is not part of API.Bible's free plan. Paste NIV verses in with **+ Words**.
 
+### PowerPoint, PDF, and slide pictures
+
+Press **+ Slides** and drop in the pastor's or speaker's slides:
+
+- **PowerPoint (.pptx):** Jericho rebuilds each slide from its words, pictures, shapes, and background, right in your browser. Most slides look just like PowerPoint. Charts and diagrams may not show, and Jericho tells you which slides had them.
+- **PDF:** every page comes in exactly as it looks.
+- **Pictures:** for an exact copy of a fancy deck, in PowerPoint choose **File → Export → PNG → All Slides**, then pick all the pictures. They go in order by name.
+
+Animations don't carry over. Each slide shows its finished look, with every bullet showing. Videos inside slides don't come over either, so add them with **+ Video**. Older `.ppt` files need to be saved as `.pptx` first, and Keynote decks can be exported to PDF.
+
 ### Stage screen and livestream
 
 - **Stage screen** opens a window for the band or speaker: the clock, the words now, and the words coming next.
@@ -107,3 +117,5 @@ Made by Third Heaven Studios. Code: MIT License (see `LICENSE`).
 Fonts (all SIL Open Font License 1.1, files from Fontsource): Outfit, Montserrat, Space Grotesk, Oswald, Bebas Neue, Fraunces, Playfair Display, Cormorant Garamond, DM Serif Display, Great Vibes, Figtree. License texts are in `fonts/licenses/`.
 
 All animations, the chime sound, and the icon are original and made in code for this project.
+
+PDF import uses Mozilla's pdf.js (Apache License 2.0), in `js/vendor/pdfjs/` with its license. Its built-in fonts are Liberation (SIL Open Font License) and Foxit (BSD-style license); see the license files in `js/vendor/pdfjs/standard_fonts/`.

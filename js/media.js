@@ -4,7 +4,8 @@
 
 const DB_NAME = 'kairos-media';
 const STORE = 'files';
-export const MEDIA_LIMITS = { image: 40 * 1024 * 1024, video: 1500 * 1024 * 1024, count: 300 };
+export const MEDIA_LIMITS = { image: 40 * 1024 * 1024, video: 1500 * 1024 * 1024, count: 300, slides: 3000 };
+export const GROUP_ID = /^[a-z0-9]{1,24}$/i;
 export const MEDIA_ID = /^m[a-z0-9]{6,30}$/;
 
 let dbP = null;
@@ -50,20 +51,25 @@ export function kindOf(type) {
 }
 
 // Add a picture or video file. Returns its id.
-export async function addMedia(file) {
+// `group` marks pictures made from an imported deck (PowerPoint or PDF). They stay
+// out of the picture lists and are cleaned up when their deck leaves the Schedule.
+export async function addMedia(file, { group = '' } = {}) {
   const kind = kindOf(file.type);
-  if (!kind) throw new Error('Pick a picture (JPG, PNG, WebP, GIF) or a video (MP4 or WebM).');
-  if (file.size > MEDIA_LIMITS[kind]) throw new Error(kind === 'image' ? 'That picture is too big (40 MB max).' : 'That video is too big (1.5 GB max).');
-  const list = await listMedia();
-  if (list.length >= MEDIA_LIMITS.count) throw new Error(`You can keep up to ${MEDIA_LIMITS.count} pictures and videos. Delete some you no longer use.`);
+  if (!kind) throw Object.assign(new Error('Pick a picture (JPG, PNG, WebP, GIF) or a video (MP4 or WebM).'), { friendly: true });
+  if (file.size > MEDIA_LIMITS[kind]) throw Object.assign(new Error(kind === 'image' ? 'That picture is too big (40 MB max).' : 'That video is too big (1.5 GB max).'), { friendly: true });
+  group = GROUP_ID.test(group) ? group : '';
+  const list = await listMedia({ all: true });
+  if (group) {
+    if (list.filter((m) => m.group).length >= MEDIA_LIMITS.slides) throw Object.assign(new Error('Jericho is holding too many imported slides. Remove an old deck from the Schedule first.'), { friendly: true });
+  } else if (list.filter((m) => !m.group).length >= MEDIA_LIMITS.count) throw Object.assign(new Error(`You can keep up to ${MEDIA_LIMITS.count} pictures and videos. Delete some you no longer use.`), { friendly: true });
   try {
     const est = await navigator.storage?.estimate?.();
-    if (est && est.quota && est.usage + file.size > est.quota * 0.95) throw new Error('This computer is out of room for saved files.');
+    if (est && est.quota && est.usage + file.size > est.quota * 0.95) throw Object.assign(new Error('This computer is out of room for saved files.'), { friendly: true });
   } catch (e) { if (e instanceof Error && /out of room/.test(e.message)) throw e; }
   navigator.storage?.persist?.().catch(() => {});
   const id = 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   const name = String(file.name || (kind === 'image' ? 'Picture' : 'Video')).replace(/\.[a-z0-9]{2,5}$/i, '').slice(0, 80);
-  await tx('readwrite', (s) => s.put({ id, kind, name, type: file.type, size: file.size, added: Date.now(), blob: file }));
+  await tx('readwrite', (s) => s.put({ id, kind, name, type: file.type, size: file.size, added: Date.now(), blob: file, ...(group ? { group } : {}) }));
   metaCache = null;
   bc?.postMessage('add');
   changed();
@@ -72,17 +78,42 @@ export async function addMedia(file) {
 
 let metaCache = null;
 // Every saved file, newest first, without loading the files themselves.
-export async function listMedia() {
-  if (metaCache) return metaCache;
-  try {
-    const all = await tx('readonly', (s) => reqP(s.getAll()));
-    metaCache = all.map(({ id, kind, name, size, added }) => ({ id, kind, name, size, added })).sort((a, b) => b.added - a.added);
-  } catch { metaCache = []; }
-  return metaCache;
+// Imported deck slides are left out unless you ask for { all: true }.
+export async function listMedia({ all = false } = {}) {
+  if (!metaCache) {
+    try {
+      const recs = await tx('readonly', (s) => reqP(s.getAll()));
+      metaCache = recs.map(({ id, kind, name, size, added, group }) => ({ id, kind, name, size, added, group: group || '' })).sort((a, b) => b.added - a.added);
+    } catch { metaCache = []; }
+  }
+  return all ? metaCache : metaCache.filter((m) => !m.group);
+}
+
+// Delete every picture made for one imported deck.
+export async function deleteGroup(group) {
+  const gone = (await listMedia({ all: true })).filter((m) => m.group && m.group === group);
+  if (!gone.length) return;
+  await tx('readwrite', (s) => { for (const m of gone) s.delete(m.id); });
+  for (const m of gone) { if (urls.has(m.id)) { URL.revokeObjectURL(urls.get(m.id)); urls.delete(m.id); } els.delete(m.id); }
+  metaCache = null;
+  bc?.postMessage('delete');
+  changed();
+}
+
+// Delete imported deck slides whose deck isn't in `keep` (a Set of deck ids).
+export async function cleanGroups(keep) {
+  const gone = (await listMedia({ all: true })).filter((m) => m.group && !keep.has(m.group));
+  if (!gone.length) return 0;
+  await tx('readwrite', (s) => { for (const m of gone) s.delete(m.id); });
+  for (const m of gone) { if (urls.has(m.id)) { URL.revokeObjectURL(urls.get(m.id)); urls.delete(m.id); } els.delete(m.id); }
+  metaCache = null;
+  bc?.postMessage('delete');
+  changed();
+  return gone.length;
 }
 
 export async function mediaInfo(id) {
-  return (await listMedia()).find((m) => m.id === id) || null;
+  return (await listMedia({ all: true })).find((m) => m.id === id) || null;
 }
 
 const urls = new Map();
@@ -156,7 +187,7 @@ export async function exportMedia(kinds = ['image']) {
       fr.onerror = () => resolve('');
       fr.readAsDataURL(r.blob);
     });
-    if (data) out.push({ id: r.id, kind: r.kind, name: r.name, type: r.type, added: r.added, data });
+    if (data) out.push({ id: r.id, kind: r.kind, name: r.name, type: r.type, added: r.added, data, ...(r.group ? { group: r.group } : {}) });
   }
   return out;
 }
@@ -165,8 +196,8 @@ export async function exportMedia(kinds = ['image']) {
 export async function importMedia(list) {
   let n = 0;
   if (!Array.isArray(list)) return n;
-  const have = new Set((await listMedia()).map((m) => m.id));
-  for (const m of list.slice(0, MEDIA_LIMITS.count)) {
+  const have = new Set((await listMedia({ all: true })).map((m) => m.id));
+  for (const m of list.slice(0, MEDIA_LIMITS.count + MEDIA_LIMITS.slides)) {
     if (!m || !MEDIA_ID.test(m.id || '') || have.has(m.id) || typeof m.data !== 'string') continue;
     const match = /^data:([\w/+.-]+);base64,/.exec(m.data);
     const kind = match && kindOf(match[1]);
@@ -179,7 +210,8 @@ export async function importMedia(list) {
       const blob = new Blob([bytes], { type: match[1] });
       if (blob.size > MEDIA_LIMITS[kind]) continue;
       const name = String(m.name || '').slice(0, 80);
-      await tx('readwrite', (s) => s.put({ id: m.id, kind, name, type: match[1], size: blob.size, added: Number(m.added) || Date.now(), blob }));
+      const group = GROUP_ID.test(m.group || '') ? m.group : '';
+      await tx('readwrite', (s) => s.put({ id: m.id, kind, name, type: match[1], size: blob.size, added: Number(m.added) || Date.now(), blob, ...(group ? { group } : {}) }));
       n++;
     } catch { /* skip a broken file */ }
   }
