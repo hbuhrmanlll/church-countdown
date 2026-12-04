@@ -1,7 +1,7 @@
-// Keeps Kairos Countdown working when the internet drops.
+// Keeps Jericho working when the internet drops.
 // Online: always grab the newest files (and keep a copy).
 // Offline: use the saved copy, so the church screen never goes blank.
-const VERSION = '1.9.0';
+const VERSION = '2.0.0';
 const CACHE = 'kairos-' + VERSION;
 const FILES = [
     './',
@@ -27,14 +27,20 @@ const FILES = [
     'fonts/space-grotesk-latin-wght-normal.woff2',
     'index.html',
     'js/config.js',
+    'js/bible.js',
     'js/editor.js',
+    'js/findsong.js',
+    'js/help.js',
     'js/live.js',
+    'js/lowerthird.js',
     'js/media.js',
     'js/mediaui.js',
     'js/main.js',
     'js/present.js',
     'js/render.js',
     'js/scenes.js',
+    'js/songlog.js',
+    'js/stagescreen.js',
     'js/templates.js',
     'js/ui.js',
     'js/vendor/qrcode.js',

@@ -1,39 +1,52 @@
-// Worship mode control screen: the service plan on the left, the slides in
-// the middle, and what the projector shows on the right.
-import { h, selectRow } from './ui.js?v=1.9.0';
-import { FONTS, PALETTES, ANIMS } from './config.js?v=1.9.0';
-import { sceneGroups, loadDraft } from './editor.js?v=1.9.0';
-import { mediaPicker, chooseFile } from './mediaui.js?v=1.9.0';
-import { mediaUrl, mediaInfo } from './media.js?v=1.9.0';
-import { Stage, Clock, unlockAudio, playChime } from './render.js?v=1.9.0';
-import { sanitize } from './config.js?v=1.9.0';
+// Worship mode control screen ("Run the service"): the Schedule on the left,
+// Pre-stage in the middle (get an item ready, click a slide to show it), and
+// On stage on the right (exactly what the projector shows, with Next and Back).
+import { h, selectRow } from './ui.js?v=2.0.0';
+import { FONTS, PALETTES, ANIMS, sanitize } from './config.js?v=2.0.0';
+import { sceneGroups, loadDraft } from './editor.js?v=2.0.0';
+import { mediaPicker } from './mediaui.js?v=2.0.0';
+import { mediaUrl, mediaInfo, exportMedia, importMedia, formatSize } from './media.js?v=2.0.0';
+import { Stage, Clock, unlockAudio, playChime } from './render.js?v=2.0.0';
 import {
-  CHANNEL, PLAN_LIMITS, LIB_LIMITS, LiveView, slidesFor, loadPlan, savePlan, cleanPlan, itemId, lookFor,
+  CHANNEL, PLAN_LIMITS, LIB_LIMITS, LiveView, slidesFor, loadPlan, savePlan, cleanPlan, itemId, lookFor, timerItem, replaceSlideText,
   library, setLibrary, saveLibrary, songById, songFor, itemTitle, isVideoItem, youtubeId, youtubeStart, songSlides, cleanSong, cleanLibrary, migratePlan, parsePasted,
-} from './live.js?v=1.9.0';
+} from './live.js?v=2.0.0';
+import { logSongUse, songReport, reportCsv, songLog, mergeSongLog, today } from './songlog.js?v=2.0.0';
+import { openFindSong } from './findsong.js?v=2.0.0';
+import { openHelp, startTour, tourDone, keysList } from './help.js?v=2.0.0';
+import { FREE_VERSIONS, parseRef, refLabel, getVerses, listKeyBibles, errorText } from './bible.js?v=2.0.0';
 
 const toast = (text, action, onAction) => window.dispatchEvent(new CustomEvent('kairos:toast', { detail: { text, action, onAction } }));
+const DRAFT_KEY = 'kairos.draft.v1';
+const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const fontOptions = Object.entries(FONTS).filter(([k]) => k !== 'greatvibes').map(([k, f]) => ({ value: k, label: f.name }));
+const KIND = { song: 'Song', text: 'Words', video: 'Video', youtube: 'YouTube video', timer: 'Countdown and announcements', verse: 'Bible verse' };
 
 export class Presenter {
   constructor(root) {
     this.root = root;
     this.plan = loadPlan();
     if (migratePlan(this.plan)) savePlan(this.plan);
-    this.sel = this.plan.items[0]?.id || null;
     this.leftTab = 'plan';
-    // What the projector shows: the countdown (with its announcement slides) or the song words.
-    this.screen = loadDraft() ? 'countdown' : 'words';
     this.libSel = null;
     this.libQuery = '';
     this.editSong = null;
     // Ask the browser to keep our saved songs, even when space runs low.
     navigator.storage?.persist?.().catch(() => {});
     this.live = { itemId: null, idx: -1 };
+    // Before service: the Timer & Announcements show is on stage, if there is one.
+    const t = this.plan.items.find((x) => x.type === 'timer');
+    if (t && loadDraft()) this.live = { itemId: t.id, idx: 0 };
+    this.screen = t && this.live.itemId === t.id ? 'countdown' : 'words';
+    this.sel = this.live.itemId || this.plan.items[0]?.id || null;
     this.black = false;
     this.clear = false;
+    this.logo = false;
     this.editing = null;
+    this.quick = null; // the slide being fixed with ✎ Edit: { itemId, idx, draft }
+    this.showBg = false;
+    this.peers = { projector: 0, stage: 0 };
     this.chan = 'BroadcastChannel' in window ? new BroadcastChannel(CHANNEL) : null;
     this.vPlaying = false;
     this.vSeq = 0;
@@ -41,9 +54,18 @@ export class Presenter {
     if (this.chan) this.chan.onmessage = (e) => {
       const d = e.data;
       if (!d) return;
-      if (d.type === 'hello') this.send();
-      else if (d.type === 'vstatus') { this.vStatus = d; this.updateMonNote(); this.updateVideoStatus(); }
+      if (d.type === 'hello' || d.type === 'here') {
+        if (d.role === 'lower') { this.send(); return; }
+        const role = d.role === 'stage' ? 'stage' : 'projector';
+        const was = this.peers[role];
+        this.peers[role] = Date.now();
+        if (d.type === 'hello' || !was) this.send();
+        this.updatePeers();
+      } else if (d.type === 'bye') { this.peers[d.role === 'stage' ? 'stage' : 'projector'] = 0; this.updatePeers(); }
+      else if (d.type === 'vstatus') { this.vStatus = d; this.updateVideoStatus(); this.updateCaption(); }
     };
+    this.peerT = setInterval(() => this.updatePeers(), 3000);
+    window.addEventListener('storage', (e) => { if (e.key === DRAFT_KEY && this.screen === 'countdown') this.loadMonCountdown(); });
     this.build();
     this.keys = (e) => this.onKey(e);
     document.addEventListener('keydown', this.keys);
@@ -53,7 +75,25 @@ export class Presenter {
   item(id = this.sel) { return this.plan.items.find((x) => x.id === id) || null; }
   liveSlides() { return slidesFor(this.item(this.live.itemId)); }
   liveSlide() { return this.liveSlides()[this.live.idx] || null; }
-  liveText() { const s = this.liveSlide(); return s ? s.text : ''; }
+
+  // The slide that Next will show: the next one in this item, or the first one of the next item.
+  nextInfo() {
+    const items = this.plan.items;
+    if (!this.live.itemId) {
+      const it = this.item() || items[0];
+      return { item: it || null, idx: 0, slide: slidesFor(it)[0] || null };
+    }
+    const slides = this.liveSlides();
+    if (this.live.idx + 1 < slides.length) return { item: this.item(this.live.itemId), idx: this.live.idx + 1, slide: slides[this.live.idx + 1] };
+    for (let k = items.findIndex((x) => x.id === this.live.itemId) + 1; k < items.length; k++) {
+      const s = slidesFor(items[k]);
+      if (s.length) return { item: items[k], idx: 0, slide: s[0] };
+    }
+    return { item: null, idx: -1, slide: null };
+  }
+
+  // What the projector shows. Logo and Black screen sit on top of everything, the timer show included.
+  outScreen() { return this.screen === 'countdown' && !this.black && !this.logo ? 'countdown' : 'words'; }
 
   state() {
     const s = this.liveSlide();
@@ -61,12 +101,32 @@ export class Presenter {
     const video = isVideoItem(lit) && (lit.media || lit.yt)
       ? { kind: lit.type === 'youtube' ? 'yt' : 'file', ref: lit.type === 'youtube' ? lit.yt : lit.media, start: lit.start || 0, loop: !!lit.loop, playing: this.vPlaying, seq: this.vSeq }
       : null;
-    return { type: 'state', screen: this.screen, video, text: s ? s.text : '', credit: (s && s.credit) || '', black: this.black, clear: this.clear, look: lookFor(this.plan, this.item(this.live.itemId)) };
+    const n = this.nextInfo();
+    return {
+      type: 'state', screen: this.screen, video,
+      text: s && !s.timer ? s.text : '', sub: (s && s.sub) || '', credit: (s && s.credit) || '',
+      black: this.black, clear: this.clear, logo: this.logo, logoId: library().settings.logo || '',
+      look: lookFor(this.plan, lit),
+      itemTitle: lit ? itemTitle(lit) : '', label: (s && s.label) || '',
+      next: n.slide ? { text: n.slide.timer ? '' : n.slide.text, sub: n.slide.sub || '', label: n.slide.label || '', itemTitle: n.item && n.item.id !== this.live.itemId ? itemTitle(n.item) : '' } : null,
+    };
   }
 
   saveLib() {
     clearTimeout(this.libT);
-    this.libT = setTimeout(() => { if (!saveLibrary()) toast("Couldn't save your songs on this computer. Use Save backup file so you don't lose them."); }, 250);
+    this.libT = setTimeout(() => { this.savedNote(saveLibrary()); }, 250);
+  }
+
+  save() {
+    clearTimeout(this.saveT);
+    this.saveT = setTimeout(() => { this.savedNote(savePlan(this.plan)); }, 250);
+  }
+
+  savedNote(ok) {
+    if (!this.saveEl) return;
+    this.saveEl.textContent = ok ? '✓ Saved on this computer' : '⚠ Not saved. Use Settings → Backup.';
+    this.saveEl.classList.toggle('bad', !ok);
+    if (!ok) toast("Couldn't save on this computer. Use Settings → Backup so you don't lose your work.");
   }
 
   send() {
@@ -74,88 +134,90 @@ export class Presenter {
     try { this.chan?.postMessage(st); } catch { /* window closed */ }
     this.liveView.setLook(st.look);
     this.liveView.show(st);
-    this.updateMonNote();
+    this.syncLogo();
+    this.syncMonCountdown();
     this.updateNext();
     this.updateButtons();
+    this.updateCaption();
   }
 
-  save() {
-    clearTimeout(this.saveT);
-    this.saveT = setTimeout(() => { if (!savePlan(this.plan)) toast("Couldn't save on this computer. Use Save backup file so you don't lose your work."); }, 250);
+  async syncLogo() {
+    const id = library().settings.logo || '';
+    if (id === this.logoId) return;
+    this.logoId = id;
+    const url = id ? await mediaUrl(id) : null;
+    if (this.logoId !== id) return;
+    this.liveView.setLogo(url);
+    this.nextView.setLogo(null);
   }
 
   goLive(itemId, idx) {
-    const n = slidesFor(this.item(itemId)).length;
+    const it = this.item(itemId);
+    const n = slidesFor(it).length;
     if (!n) return;
-    if (this.screen !== 'words') { this.screen = 'words'; this.syncScreen(); }
-    if (isVideoItem(this.item(itemId)) && itemId !== this.live.itemId) { this.vPlaying = true; this.vSeq++; this.vStatus = null; }
+    const was = this.live.itemId;
+    // Pre-stage follows the show, unless you're getting a different item ready.
+    const follow = !was || this.sel === was;
+    if (isVideoItem(it) && itemId !== was) { this.vPlaying = true; this.vSeq++; this.vStatus = null; }
     this.live = { itemId, idx: Math.max(0, Math.min(n - 1, idx)) };
+    this.screen = it.type === 'timer' ? 'countdown' : 'words';
     this.clear = false;
+    this.logo = false;
+    this.black = false;
+    if (it.type === 'song' && itemId !== was) logSongUse(songFor(it));
     this.send();
-    this.markLive();
+    if (follow && this.sel !== itemId) {
+      this.sel = itemId;
+      this.quick = null;
+      this.editing = null;
+    }
+    // A different item went on stage: redraw Pre-stage so its banner and markers are right.
+    if (itemId !== was && this.leftTab === 'plan' && !this.editSong && !this.editing) this.renderSlides();
+    else this.refreshCards();
+    this.renderPlan();
+    this.followLive();
   }
 
   step(d) {
-    if (!this.live.itemId) { const it = this.item(); if (it) this.goLive(it.id, 0); return; }
+    if (!this.live.itemId) { const n = this.nextInfo(); if (n.item) this.goLive(n.item.id, 0); return; }
     const n = this.liveSlides().length;
     const j = this.live.idx + d;
     if (j >= 0 && j < n) { this.goLive(this.live.itemId, j); return; }
-    // Past the last slide: move on to the next item in the plan.
+    // Past the end of an item: go on to the next item in the Schedule (or back to the last one).
     const items = this.plan.items;
-    const k = items.findIndex((x) => x.id === this.live.itemId) + (d > 0 ? 1 : -1);
-    const next = items[k];
-    if (!next) return;
-    const nn = slidesFor(next).length;
-    this.sel = next.id;
-    this.renderPlan();
-    this.renderSlides();
-    this.goLive(next.id, d > 0 ? 0 : nn - 1);
+    for (let k = items.findIndex((x) => x.id === this.live.itemId) + d; k >= 0 && k < items.length; k += d) {
+      const nn = slidesFor(items[k]).length;
+      if (nn) { this.goLive(items[k].id, d > 0 ? 0 : nn - 1); return; }
+    }
   }
 
-  setScreen(v) {
-    this.screen = v;
-    if (v === 'countdown') this.black = false;
-    this.syncScreen();
-    this.send();
+  // Keep the slide that's on stage in view in Pre-stage.
+  followLive() {
+    if (this.sel !== this.live.itemId || !this.psScroll) return;
+    const card = this.psScroll.querySelector(`.ps-card[data-i="${this.live.idx}"]`);
+    if (!card) return;
+    requestAnimationFrame(() => this.psScroll.scrollTo({ top: Math.max(0, card.offsetTop - 12), behavior: reduced() ? 'auto' : 'smooth' }));
   }
 
-  syncScreen() {
-    this.screenSeg?.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.v === this.screen)));
-    this.root.classList.toggle('cd-on', this.screen === 'countdown');
-    this.updateNext?.();
-    this.tickCountdown();
+  // The small copy of the timer show on the On stage monitor.
+  syncMonCountdown() {
+    const on = this.outScreen() === 'countdown';
+    this.cdMon.hidden = !on;
+    if (on && !this.cdRunning) this.loadMonCountdown();
+    if (!on && this.cdRunning) { this.cdRunning = false; this.cdStage?.stop(); clearInterval(this.cdLoop); }
   }
 
-  // Shows "Countdown · 12:34 left" on the monitor while the countdown is on screen.
-  updateMonNote() {
-    if (this.screen === 'countdown') return;
-    const it = this.item(this.live.itemId);
-    if (!isVideoItem(it)) { this.cdNote.hidden = true; return; }
-    const st = this.vStatus;
-    const fmt = (x) => { x = Math.max(0, Math.floor(x || 0)); return Math.floor(x / 60) + ':' + String(x % 60).padStart(2, '0'); };
-    this.cdNote.replaceChildren(h('b', { text: (this.vPlaying ? '▶ Playing: ' : '❚❚ Paused: ') + itemTitle(it) }),
-      h('span', { text: st && st.dur ? `${fmt(st.t)} / ${fmt(st.dur)}` : st && st.err ? '' : '…' }),
-      h('small', { text: st && st.err ? st.err : 'Press P to play or pause.' }));
-    this.cdNote.hidden = false;
-  }
-
-  tickCountdown() {
-    clearInterval(this.cdT);
-    if (this.screen !== 'countdown') { this.cdNote.hidden = true; this.updateMonNote(); return; }
-    const clock = new Clock();
-    const draw = () => {
-      const cfg = loadDraft() || sanitize({});
-      clock.sync(cfg.time, true);
-      const ms = Math.max(0, clock.remaining(cfg.time));
-      const t = Math.ceil(ms / 1000), dd = Math.floor(t / 86400), hh = Math.floor((t % 86400) / 3600), mm = Math.floor((t % 3600) / 60), ss = t % 60;
-      const txt = (dd ? dd + (dd === 1 ? ' day ' : ' days ') : '') + (dd || hh ? hh + ':' + String(mm).padStart(2, '0') : mm) + ':' + String(ss).padStart(2, '0');
-      this.cdNote.replaceChildren(h('b', { text: 'Countdown is on screen' }), h('span', { text: cfg.time.mode === 'duration' ? 'Started on the projector' : ms > 0 ? txt + ' left' : 'Time is up' }),
-        h('small', { text: 'When service starts, click any slide or pick Service plan above.' }),
-        h('a', { class: 'btn small ghost', href: '#', text: 'Change the countdown or slides' }));
-      this.cdNote.hidden = false;
-    };
-    draw();
-    this.cdT = setInterval(draw, 1000);
+  loadMonCountdown() {
+    if (this.outScreen() !== 'countdown') return;
+    const cfg = loadDraft() || sanitize({});
+    if (!this.cdStage) { this.cdClock = new Clock(); this.cdStage = new Stage(this.cdMon); }
+    this.cdStage.setConfig(cfg);
+    this.cdStage.start();
+    this.cdClock.sync(cfg.time, true);
+    clearInterval(this.cdLoop);
+    this.cdLoop = setInterval(() => this.cdStage.update(this.cdClock.remaining(cfg.time)), 250);
+    this.cdStage.update(this.cdClock.remaining(cfg.time), true);
+    this.cdRunning = true;
   }
 
   // Video on the projector: play, pause, start over.
@@ -171,24 +233,42 @@ export class Presenter {
 
   toggleBlack() { this.black = !this.black; this.send(); }
   toggleClear() { this.clear = !this.clear; this.send(); }
+  toggleLogo() {
+    if (!library().settings.logo) {
+      toast('Add your church logo first. It’s in Settings → Church setup.', 'Open Settings', () => this.openSettings('church'));
+      return;
+    }
+    this.logo = !this.logo;
+    this.send();
+  }
 
   onKey(e) {
     if (this.root.hidden) return;
-    if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) return;
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) || document.querySelector('dialog[open]')) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key;
+    const l = k.toLowerCase();
     if (k === 'ArrowRight' || k === 'ArrowDown' || k === ' ' || k === 'PageDown') { e.preventDefault(); this.step(1); }
     else if (k === 'ArrowLeft' || k === 'ArrowUp' || k === 'PageUp') { e.preventDefault(); this.step(-1); }
-    else if (k.toLowerCase() === 'b') { e.preventDefault(); this.toggleBlack(); }
-    else if (k.toLowerCase() === 'c') { e.preventDefault(); this.toggleClear(); }
-    else if (k.toLowerCase() === 'p' && isVideoItem(this.item(this.live.itemId))) { e.preventDefault(); this.videoCmd('toggle'); }
+    else if (l === 'b') { e.preventDefault(); this.toggleBlack(); }
+    else if (l === 'h' || l === 'c') { e.preventDefault(); this.toggleClear(); }
+    else if (l === 'l') { e.preventDefault(); this.toggleLogo(); }
+    else if (l === 'p' && isVideoItem(this.item(this.live.itemId))) { e.preventDefault(); this.videoCmd('toggle'); }
   }
 
-  // ---------------------------------------------------------------- projector window
-  async openOutput() {
+  // ---------------------------------------------------------------- projector and stage windows
+  async openOutput(kind = 'projector') {
+    if (kind === 'lower') {
+      const w = window.open('./#lower', 'jerichoLower', 'popup,width=1280,height=720');
+      if (!w) { toast('Your browser blocked the livestream window. Allow pop-ups for this site, then try again.'); return; }
+      toast('Livestream bar opened. In OBS, add a Window Capture of it, then a Chroma Key filter. The steps are in that window.');
+      setTimeout(() => this.send(), 600);
+      return;
+    }
+    const stage = kind === 'stage';
     let features = 'popup,width=960,height=540';
     let moved = false;
-    if ('getScreenDetails' in window) {
+    if (!stage && 'getScreenDetails' in window) {
       try {
         const sd = await window.getScreenDetails();
         const other = sd.screens.find((s) => s !== sd.currentScreen);
@@ -198,91 +278,223 @@ export class Presenter {
         }
       } catch { /* permission refused: use a normal window */ }
     }
-    const w = window.open('./#output', 'kairosProjector', features);
-    if (!w) { toast('Your browser blocked the projector window. Allow pop-ups for this site, then try again.'); return; }
-    toast(moved ? 'Projector window opened on your second screen. Click it and press F for full screen.' : 'Drag the new window to the projector screen. Then click it and press F for full screen.');
+    const w = window.open(stage ? './#stage' : './#output', stage ? 'jerichoStage' : 'kairosProjector', features);
+    if (!w) { toast(`Your browser blocked the ${stage ? 'stage screen' : 'projector'} window. Allow pop-ups for this site, then try again.`); return; }
+    if (stage) toast('Stage screen opened. Drag it to the TV the worship team sees, click it, and press F for full screen.');
+    else toast(moved ? 'Projector window opened on your second screen. Click it and press F for full screen.' : 'Drag the new window to the projector screen. Then click it and press F for full screen.');
     setTimeout(() => this.send(), 600);
+  }
+
+  updatePeers() {
+    if (!this.projPill) return;
+    const on = Date.now() - this.peers.projector < 10000;
+    this.projPill.classList.toggle('on', on);
+    this.projPill.querySelector('span').textContent = on ? 'Projector connected' : 'Projector not open';
+    this.projPill.title = on ? 'The projector window is open and showing what’s on stage.' : 'Press Open projector to show the slides on the projector.';
+    const st = Date.now() - this.peers.stage < 10000;
+    this.stageBtn.querySelector('span').textContent = st ? 'Stage screen ✓' : 'Stage screen';
   }
 
   // ---------------------------------------------------------------- layout
   build() {
     const r = this.root;
     r.textContent = '';
-    this.planList = h('div', { class: 'pl-list', role: 'list' });
-    this.slidesBox = h('div', { class: 'sl-box' });
+    this.planList = h('ol', { class: 'pl-list sched-list' });
+    this.slidesBox = h('div', { class: 'ps-box' });
     const liveMon = h('div', { class: 'mon-screen' });
     const nextMon = h('div', { class: 'mon-screen' });
+    this.cdMon = h('div', { class: 'mon-cd', hidden: true, 'aria-hidden': 'true' });
+    this.cdRunning = false;
     this.liveView = new LiveView(liveMon, { animate: false });
     this.nextView = new LiveView(nextMon, { animate: false });
+    this.logoId = undefined;
     this.nextLabel = h('span', { class: 'mon-note' });
-    this.liveLabel = h('span', { class: 'mon-note' });
-    this.blackBtn = h('button', { class: 'btn big-toggle', type: 'button', onclick: () => this.toggleBlack() }, h('span', { text: 'Black screen' }), h('kbd', { text: 'B' }));
-    this.clearBtn = h('button', { class: 'btn big-toggle', type: 'button', onclick: () => this.toggleClear() }, h('span', { text: 'Clear words' }), h('kbd', { text: 'C' }));
+    this.caption = h('span', { class: 'mon-note' });
+    const tog = (label, key, fn) => h('button', { class: 'btn tog', type: 'button', onclick: fn, 'aria-pressed': 'false' }, h('span', { class: 'tog-check', 'aria-hidden': 'true', text: '✓' }), h('span', { text: label }), h('kbd', { text: key }));
+    this.clearBtn = tog('Hide words', 'H', () => this.toggleClear());
+    this.blackBtn = tog('Black screen', 'B', () => this.toggleBlack());
+    this.logoBtn = tog('Logo', 'L', () => this.toggleLogo());
+    this.projPill = h('span', { class: 'proj-pill', role: 'status' }, h('i', { 'aria-hidden': 'true' }), h('span', { text: 'Projector not open' }));
+    this.stageBtn = h('button', { class: 'btn ghost', type: 'button', title: 'A second window for a TV the worship team can see: words now, words next, and the time', onclick: () => this.openOutput('stage') }, svgIcon('stage'), h('span', { text: 'Stage screen' }));
+    this.saveEl = h('span', { class: 'saved-note', text: '✓ Saved on this computer' });
+    const church = library().settings.church;
+    this.findBtn = h('button', { class: 'btn primary find-btn', type: 'button', onclick: () => this.findSong() }, svgIcon('search'), h('span', { text: 'Find a song online' }));
+    this.openBtn = h('button', { class: 'btn primary', type: 'button', onclick: () => this.openOutput() }, svgIcon('screen'), h('span', { text: 'Open projector' }));
 
     r.append(
       h('header', { class: 'topbar' },
-        h('a', { class: 'brand', href: '#', 'aria-label': 'Kairos home' },
-          h('img', { src: 'assets/icon.svg', alt: '', width: 28, height: 28 }), h('span', { text: 'Kairos' })),
-        h('nav', { class: 'mode-switch', 'aria-label': 'Switch between countdown and worship' },
-          h('a', { href: '#' }, svgIcon('clock'), h('span', { text: 'Countdown' })), h('a', { href: '#worship', 'aria-current': 'page' }, svgIcon('music'), h('span', { text: 'Worship' }))),
+        h('a', { class: 'brand', href: '#worship', 'aria-label': 'Jericho' }, jerichoMark(), h('span', { text: 'Jericho' }), church ? h('small', { class: 'brand-church', text: church }) : null),
+        h('nav', { class: 'mode-switch', 'aria-label': 'Switch between Timer & Announcements and Worship' },
+          h('a', { href: '#' }, svgIcon('clock'), h('span', { text: 'Timer & Announcements' })), h('a', { href: '#worship', 'aria-current': 'page' }, svgIcon('music'), h('span', { text: 'Worship' }))),
         h('div', { class: 'top-actions' },
+          this.saveEl,
+          this.projPill,
           h('button', { class: 'btn ghost install-btn', type: 'button', hidden: true, text: 'Install app' }),
+          this.stageBtn,
+          this.lowerBtn = h('button', { class: 'btn ghost', type: 'button', title: 'A lyrics bar for your livestream (OBS Window Capture)', onclick: () => this.openOutput('lower') }, svgIcon('live'), h('span', { text: 'Livestream' })),
           h('button', { class: 'btn ghost', type: 'button', onclick: () => this.openSettings() }, gearIcon(), h('span', { text: 'Settings' })),
-
-          h('button', { class: 'btn primary', type: 'button', onclick: () => this.openOutput() }, svgIcon('screen'), h('span', { text: 'Open projector screen' })),
+          h('button', { class: 'btn ghost icon help-btn', type: 'button', 'aria-label': 'Help', title: 'Help', text: '?', onclick: () => openHelp({ onTour: () => this.tour() }) }),
+          this.openBtn,
         )),
       h('main', { class: 'pr-work' },
-        h('section', { class: 'pr-col pr-plan', 'aria-label': 'Service plan and song library' },
+        this.schedCol = h('section', { class: 'pr-col pr-plan', 'aria-label': 'Schedule and song library' },
+          h('div', { class: 'sched-head' }, h('h2', { text: 'Schedule' }), h('span', { class: 'hint', text: serviceDay() })),
           this.leftTabs = h('div', { class: 'seg full left-tabs', role: 'tablist' },
-            h('button', { type: 'button', role: 'tab', 'data-t': 'plan', onclick: () => this.setLeft('plan') }, 'Service plan'),
+            h('button', { type: 'button', role: 'tab', 'data-t': 'plan', onclick: () => this.setLeft('plan') }, 'Schedule'),
             h('button', { type: 'button', role: 'tab', 'data-t': 'library', onclick: () => this.setLeft('library') }, 'Song library')),
           this.leftBody = h('div', { class: 'left-body' }),
-          ),
-        h('section', { class: 'pr-col pr-slides', 'aria-label': 'Slides' }, this.slidesBox),
-        h('section', { class: 'pr-col pr-mon', 'aria-label': 'What the projector shows' },
-          h('div', { class: 'screen-pick' }, h('h2', { class: 'pick-title', text: 'What’s on the projector?' }),
-            this.screenSeg = h('div', { class: 'pick-cards', role: 'radiogroup', 'aria-label': 'What the projector shows' },
-              h('button', { type: 'button', role: 'radio', 'data-v': 'countdown', onclick: () => this.setScreen('countdown') },
-                svgIcon('clock'), h('span', { class: 'pc-txt' }, h('b', { text: 'Countdown' }), h('small', { text: 'Before service, with your slides' })), h('span', { class: 'pc-on', text: 'On screen' })),
-              h('button', { type: 'button', role: 'radio', 'data-v': 'words', onclick: () => this.setScreen('words') },
-                svgIcon('music'), h('span', { class: 'pc-txt' }, h('b', { text: 'Service plan' }), h('small', { text: 'Songs, words, and videos' })), h('span', { class: 'pc-on', text: 'On screen' })))),
-          h('div', { class: 'mon' }, h('div', { class: 'mon-head' }, h('b', { class: 'live-dot', text: 'On screen' }), this.liveLabel), h('div', { class: 'mon-wrap' }, liveMon, this.cdNote = h('div', { class: 'cd-note', hidden: true }))),
-          h('div', { class: 'mon-ctl' },
+          h('div', { class: 'sched-foot' }, this.findBtn, this.addRow = h('div', { class: 'pl-add' }))),
+        this.preCol = h('section', { class: 'pr-col pr-slides', 'aria-label': 'Pre-stage' }, this.slidesBox),
+        this.monCol = h('section', { class: 'pr-col pr-mon', 'aria-label': 'On stage' },
+          h('div', { class: 'mon-head big' }, h('h2', { class: 'live-dot', text: 'On stage' }), this.caption),
+          h('div', { class: 'mon-wrap' }, liveMon, this.cdMon),
+          h('div', { class: 'mon-ctl go' },
             h('button', { class: 'btn', type: 'button', 'aria-label': 'Back one slide', onclick: () => this.step(-1) }, h('span', { text: '◀ Back' })),
-            h('button', { class: 'btn primary', type: 'button', 'aria-label': 'Next slide', onclick: () => this.step(1) }, h('span', { text: 'Next ▶' })),
-          ),
-          h('div', { class: 'mon-ctl' }, this.clearBtn, this.blackBtn),
-          h('div', { class: 'mon small' }, h('div', { class: 'mon-head' }, h('b', { text: 'Next up' }), this.nextLabel), nextMon),
-
+            h('button', { class: 'btn primary', type: 'button', 'aria-label': 'Next slide', onclick: () => this.step(1) }, h('span', { text: 'Next ▶' }))),
+          h('div', { class: 'mon-ctl three' }, this.clearBtn, this.blackBtn, this.logoBtn),
+          h('div', { class: 'mon small' }, h('div', { class: 'mon-head' }, h('b', { class: 'next-tag', text: 'Up next →' }), this.nextLabel), nextMon),
+          h('p', { class: 'hint keys', text: 'Keys: Space or → next · ← back · H hide words · B black · L logo' }),
         )),
     );
-    // Settings live in one place, out of the way during the service.
-    this.settingsDlg = h('dialog', { class: 'dlg settings-dlg', 'aria-label': 'Worship settings' },
-      h('div', { class: 'dlg-body' },
-        h('div', { class: 'dlg-head' }, h('h2', { text: 'Settings' }), h('button', { class: 'btn ghost icon', type: 'button', 'aria-label': 'Close', text: '✕', onclick: () => this.settingsDlg.close() })),
-        this.lookPanel(),
-        this.licensePanel(),
-        h('details', { class: 'look' }, h('summary', { text: 'Backup' }),
-          h('p', { class: 'hint', text: 'Your songs and plan are saved on this computer. A backup file keeps a copy safe, or moves everything to another computer.' }),
-          h('div', { class: 'btn-row' },
-            h('button', { class: 'btn small', type: 'button', text: 'Save backup file', onclick: () => this.exportPlan() }),
-            h('button', { class: 'btn small', type: 'button', text: 'Open backup file', onclick: () => this.importPlan() })),
-          this.backupNote = h('p', { class: 'hint backup-note' })),
-        h('details', { class: 'look' }, h('summary', { text: 'Keyboard shortcuts' }),
-          h('ul', { class: 'keys-list' },
-            ...[['→ or Space', 'Next slide'], ['←', 'Back one slide'], ['B', 'Black screen on or off'], ['C', 'Clear the words'], ['P', 'Play or pause a video'], ['F', 'Full screen (on the projector window)']]
-              .map(([k, d]) => h('li', {}, h('kbd', { text: k }), h('span', { text: d }))))),
-      ));
-    this.settingsDlg.addEventListener('click', (e) => { if (e.target === this.settingsDlg) this.settingsDlg.close(); });
+    this.settingsDlg = this.buildSettings();
     r.append(this.settingsDlg);
     this.liveView.setLook(this.plan.look);
     this.nextView.setLook(this.plan.look);
     this.renderLeft();
     this.renderSlides();
-    this.syncScreen();
     this.send();
-    this.updateBackupNote();
+    this.updatePeers();
     window.dispatchEvent(new Event('kairos:install-check'));
+  }
+
+  tour() {
+    startTour([
+      { el: () => this.schedCol, title: 'Your Schedule', text: 'Everything in your service, in order. Timer & Announcements is at the top, so your countdown and announcements play before service starts.' },
+      { el: () => this.findBtn, title: 'Find a song online', text: 'Search for a song, check the words, and Jericho makes the slides for you, starting with a title slide.' },
+      { el: () => this.addRow, title: 'Add verses, words, and videos', text: 'Press + Verse to add a Bible verse. Type something like John 3:16-18, pick a version, and the slides are made for you. The NLT can be added with a free key in Settings → Bible verses.' },
+      { el: () => this.preCol, title: 'Pre-stage', text: 'Click any item in the Schedule to get it ready here. Click a slide to put it on stage. See a typo? Press ✎ Edit on that slide, even while it’s live.' },
+      { el: () => this.monCol, title: 'On stage', text: 'This is exactly what the projector shows. Press Next (or the Space bar) to go slide by slide. Up next shows what’s coming.' },
+      { el: () => this.stageBtn, title: 'Stage screen', text: 'Opens a window for a TV the worship team can see: the words now in big letters, the next words smaller, and the time.' },
+      { el: () => this.lowerBtn, title: 'Livestream lyrics bar', text: 'Opens a window with the words in a bar over a green background. Add it in OBS with Window Capture and a Chroma Key filter, and the lyrics sit on top of your camera shot.' },
+      { el: () => this.openBtn, title: 'Open the projector', text: 'Opens the window for your projector. Drag it to the projector screen, click it, and press F for full screen. The ? button brings this tour back anytime.' },
+    ]);
+  }
+
+  // ---------------------------------------------------------------- settings
+  buildSettings() {
+    const dlg = h('dialog', { class: 'dlg settings-dlg', 'aria-label': 'Settings' },
+      h('div', { class: 'dlg-body' },
+        h('div', { class: 'dlg-head' }, h('h2', { text: 'Settings' }), h('button', { class: 'btn ghost icon', type: 'button', 'aria-label': 'Close', text: '✕', onclick: () => dlg.close() })),
+        this.churchPanel(),
+        this.lookPanel(),
+        this.biblePanel(),
+        this.reportPanel(),
+        this.backupPanel(),
+        h('details', { class: 'look' }, h('summary', { text: 'Keyboard shortcuts' }), keysList()),
+      ));
+    dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+    return dlg;
+  }
+
+  openSettings(open) {
+    this.updateBackupNote();
+    this.fillReport?.();
+    if (open === 'church') this.churchDetails.open = true;
+    this.settingsDlg.showModal();
+  }
+
+  churchPanel() {
+    const st = library().settings;
+    const name = h('input', { class: 'input', id: 'churchName', type: 'text', maxlength: 80, placeholder: 'Like Grace Community Church', value: st.church });
+    name.addEventListener('input', () => { st.church = name.value; this.saveLib(); });
+    name.addEventListener('change', () => { const b = this.root.querySelector('.brand'); b.querySelector('.brand-church')?.remove(); if (st.church.trim()) b.append(h('small', { class: 'brand-church', text: st.church })); });
+    const lic = h('input', { class: 'input', id: 'ccliLic', type: 'text', inputmode: 'numeric', maxlength: LIB_LIMITS.license, placeholder: 'Your church license number', value: st.license });
+    lic.addEventListener('input', () => { st.license = lic.value.replace(/[^0-9A-Za-z-]/g, ''); this.saveLib(); this.send(); });
+    this.churchDetails = h('details', { class: 'look', open: !st.church && !st.logo },
+      h('summary', { text: 'Church setup' }),
+      h('div', { class: 'row stack' }, h('label', { for: 'churchName', text: 'Church name' }), name),
+      h('div', { class: 'row stack' }, h('span', { class: 'lab', text: 'Logo (for the Logo button)' }),
+        mediaPicker({ kinds: ['image'], get: () => st.logo, set: (id) => { st.logo = id || ''; this.saveLib(); if (!st.logo) this.logo = false; this.send(); } })),
+      h('p', { class: 'hint', text: 'A PNG with a see-through background looks best. It shows in the middle of the screen over your background.' }),
+      h('div', { class: 'row' }, h('label', { for: 'ccliLic', text: 'CCLI license #' }), lic),
+      selectRow('Song credits on', {
+        options: [{ value: 'first', label: 'First slide of each song' }, { value: 'last', label: 'Last slide of each song' }, { value: 'off', label: "Don't show" }],
+        get: () => st.credits, set: (v) => { st.credits = v; this.saveLib(); this.send(); this.renderSlides(); },
+      }),
+      h('p', { class: 'hint', text: 'With a CCLI license number, each song shows a small credit line with its writers, copyright, and your license number.' }));
+    return this.churchDetails;
+  }
+
+  lookPanel() {
+    const L = this.plan.look;
+    const apply = () => { this.save(); this.send(); this.renderSlides(); };
+    const pal = PALETTES.map((p) => ({ value: p.id, label: p.name }));
+    const pickWrap = h('div', { hidden: L.scene !== 'photo' }, mediaPicker({ get: () => L.media, set: (id) => { L.media = id; apply(); } }));
+    return h('details', { class: 'look' },
+      h('summary', { text: 'Background and words look' }),
+      h('p', { class: 'hint', text: 'This is the look for everything in your Schedule. Any song can have its own background too.' }),
+      selectRow('Background', { options: sceneGroups(), get: () => L.scene, set: (v) => { L.scene = v; pickWrap.hidden = v !== 'photo'; apply(); } }),
+      pickWrap,
+      selectRow('Colors', { options: pal, get: () => L.palette, set: (v) => { const p = PALETTES.find((x) => x.id === v); Object.assign(L, { palette: p.id, base: p.base, c1: p.c1, c2: p.c2, c3: p.c3 }); apply(); } }),
+      selectRow('Font', { options: fontOptions, get: () => L.font, set: (v) => { L.font = v; apply(); } }),
+      selectRow('Words come in', { options: ANIMS.map((a) => ({ value: a.id, label: a.name })), get: () => L.anim, set: (v) => { L.anim = v; apply(); } }),
+      selectRow('Darken', { options: [0, 20, 35, 50, 65].map((n) => ({ value: String(n), label: n ? n + '%' : 'None' })), get: () => L.dim, set: (v) => { L.dim = Number(v); apply(); } }),
+      h('label', { class: 'switch' }, h('span', { text: 'All capital letters' }), checkbox(L.upper, (v) => { L.upper = v; apply(); })),
+      h('label', { class: 'switch' }, h('span', { text: 'See-through (for OBS)' }), checkbox(L.clear, (v) => { L.clear = v; apply(); })),
+    );
+  }
+
+  // Song use report for CCLI: how many times each song was shown.
+  reportPanel() {
+    const d6 = new Date(); d6.setMonth(d6.getMonth() - 6);
+    const from = h('input', { class: 'input', type: 'date', id: 'repFrom', value: d6.toLocaleDateString('en-CA') });
+    const to = h('input', { class: 'input', type: 'date', id: 'repTo', value: today() });
+    const table = h('div', { class: 'rep-table' });
+    let rows = [];
+    this.fillReport = () => {
+      rows = songReport(from.value || '0000-00-00', to.value || '9999-12-31');
+      table.replaceChildren(rows.length
+        ? h('table', {}, h('thead', {}, h('tr', {}, h('th', { text: 'Song' }), h('th', { text: 'CCLI #' }), h('th', { text: 'Times' }))),
+          h('tbody', {}, ...rows.slice(0, 200).map((x) => h('tr', {}, h('td', { text: x.title }), h('td', { text: x.ccli || '—' }), h('td', { text: String(x.count) })))))
+        : h('p', { class: 'hint', text: songLog().length ? 'No songs were shown between those dates.' : 'No songs yet. Each song you put on the projector is counted here, once per day.' }));
+    };
+    from.addEventListener('change', this.fillReport);
+    to.addEventListener('change', this.fillReport);
+    const dl = h('button', { class: 'btn small', type: 'button', text: 'Save as spreadsheet (CSV)', onclick: () => {
+      if (!rows.length) { toast('No songs to put in the spreadsheet yet.'); return; }
+      const blob = new Blob(['﻿' + reportCsv(rows, from.value, to.value)], { type: 'text/csv' });
+      download(blob, `song-use-${from.value}-to-${to.value}.csv`);
+    } });
+    return h('details', { class: 'look' },
+      h('summary', { text: 'Song use report (CCLI)' }),
+      h('p', { class: 'hint', text: 'Jericho counts each song once per day it goes on the projector. Use these counts when you send your CCLI report.' }),
+      h('div', { class: 'pair rep-dates' }, h('label', { class: 'row stack' }, h('span', { class: 'lab', text: 'From' }), from), h('label', { class: 'row stack' }, h('span', { class: 'lab', text: 'To' }), to)),
+      table,
+      h('div', { class: 'btn-row' }, dl));
+  }
+
+  backupPanel() {
+    const vids = h('input', { type: 'checkbox', role: 'switch' });
+    this.backupNote = h('p', { class: 'hint backup-note' });
+    return h('details', { class: 'look' }, h('summary', { text: 'Backup' }),
+      h('p', { class: 'hint', text: 'Everything is saved on this computer by itself. A backup file keeps a copy safe, or moves it all to another computer: songs, Schedule, your Timer & Announcements show, pictures, logo, and the song use log.' }),
+      h('label', { class: 'switch' }, h('span', { text: 'Include videos too (the file can get very big)' }), vids),
+      h('div', { class: 'btn-row' },
+        h('button', { class: 'btn small', type: 'button', text: 'Save backup file', onclick: () => this.exportAll(vids.checked) }),
+        h('button', { class: 'btn small', type: 'button', text: 'Open backup file', onclick: () => this.importAll() })),
+      this.backupNote);
+  }
+
+  updateBackupNote() {
+    const t = library().settings.lastBackup;
+    this.backupNote.textContent = t ? 'Last backup: ' + new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(t)) : 'No backup yet. Save one now and then, just in case.';
+  }
+
+  // ---------------------------------------------------------------- left column
+  setLeft(t) {
+    if (this.editSong) { const s = songById(this.editSong); if (s && !s.title.trim() && !s.text.trim()) { this.closeSongEditor(s); } }
+    this.leftTab = t; this.editSong = null; this.editing = null; this.quick = null;
+    this.renderLeft(); this.renderSlides();
   }
 
   closeSongEditor(song) {
@@ -297,23 +509,65 @@ export class Presenter {
     this.renderLeft(); this.renderSlides();
   }
 
-  openSettings() { this.updateBackupNote(); this.settingsDlg.showModal(); }
-
-  setLeft(t) { if (this.editSong) { const s = songById(this.editSong); if (s && !s.title.trim() && !s.text.trim()) this.closeSongEditor(s); } this.leftTab = t; this.editSong = null; this.editing = null; this.renderLeft(); this.renderSlides(); }
-
   renderLeft() {
-    this.leftTabs.querySelectorAll('button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.t === this.leftTab)));
-    this.leftTabs.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.t === this.leftTab)));
+    this.leftTabs.querySelectorAll('button').forEach((b) => { b.setAttribute('aria-selected', String(b.dataset.t === this.leftTab)); b.setAttribute('aria-checked', String(b.dataset.t === this.leftTab)); });
     const body = this.leftBody;
     body.textContent = '';
+    this.addRow.textContent = '';
     if (this.leftTab === 'plan') {
-      body.append(this.planList,
-        h('div', { class: 'pl-add' },
-          h('button', { class: 'btn small', type: 'button', text: '+ Song', onclick: () => this.addItem('song') }),
-          h('button', { class: 'btn small', type: 'button', text: '+ Words', onclick: () => this.addItem('text') }),
-          h('button', { class: 'btn small', type: 'button', text: '+ Video', onclick: () => this.addItem('video') })));
+      body.append(this.planList);
+      const hasTimer = this.plan.items.some((x) => x.type === 'timer');
+      this.addRow.append(
+        h('button', { class: 'btn small', type: 'button', text: '+ Song', title: 'Add a song from your library', onclick: () => this.addItem('song') }),
+        h('button', { class: 'btn small', type: 'button', text: '+ Verse', title: 'Add a Bible verse', onclick: () => this.addItem('verse') }),
+        h('button', { class: 'btn small', type: 'button', text: '+ Words', title: 'Welcome, sermon points, anything you type', onclick: () => this.addItem('text') }),
+        h('button', { class: 'btn small', type: 'button', text: '+ Video', onclick: () => this.addItem('video') }),
+        hasTimer ? '' : h('button', { class: 'btn small', type: 'button', text: '+ Timer', title: 'Your Timer & Announcements show', onclick: () => this.addItem('timer') }));
       this.renderPlan();
-    } else this.renderLibrary(body);
+    } else {
+      this.renderLibrary(body);
+      this.addRow.append(h('button', { class: 'btn small', type: 'button', text: '+ New song (paste the words)', onclick: () => this.newSong() }));
+    }
+  }
+
+  findSong() {
+    openFindSong({
+      look: this.plan.look,
+      slideGrid: (slides, look) => this.slideGrid(slides, look, null),
+      bgControl: (song, onChange) => this.songBgControl(song, onChange),
+      onPaste: (q) => this.newSong(q),
+      onSave: (song, add) => {
+        const lib = library();
+        if (lib.songs.length >= LIB_LIMITS.songs) { toast(`The library can hold ${LIB_LIMITS.songs} songs.`); return; }
+        const s = cleanSong(song);
+        lib.songs.push(s);
+        this.saveLib();
+        if (add) { this.leftTab = 'plan'; this.addSongToPlan(s.id, true); this.renderLeft(); this.renderSlides(); }
+        else { this.leftTab = 'library'; this.libSel = s.id; this.renderLeft(); this.renderSlides(); toast(`Saved “${s.title.slice(0, 40)}” to your song library.`); }
+      },
+    });
+  }
+
+  // Background picker for one song (used by Find a song and Edit whole song).
+  songBgControl(song, onChange) {
+    const L = this.plan.look;
+    const wrap = h('div', { class: 'item-look' });
+    const draw = () => {
+      wrap.replaceChildren(...[
+        selectRow('Background', {
+          options: sceneGroups([{ group: 'Same as the rest', items: [{ value: '', label: 'Schedule background' }] }]),
+          get: () => (song.bg ? song.bg.scene : ''),
+          set: (v) => { const f = song.bg || L; song.bg = v ? { scene: v, palette: f.palette, base: f.base, c1: f.c1, c2: f.c2, c3: f.c3, media: f.media || '' } : null; draw(); onChange(); },
+        }),
+        song.bg && song.bg.scene === 'photo' ? mediaPicker({ get: () => song.bg.media, set: (id) => { song.bg.media = id; onChange(); } }) : null,
+        song.bg && song.bg.scene !== 'photo' ? selectRow('Colors', {
+          options: PALETTES.map((p) => ({ value: p.id, label: p.name })).concat(song.bg.palette === 'custom' ? [{ value: 'custom', label: 'Custom' }] : []),
+          get: () => song.bg.palette,
+          set: (v) => { const p = PALETTES.find((x) => x.id === v); if (p) Object.assign(song.bg, { palette: p.id, base: p.base, c1: p.c1, c2: p.c2, c3: p.c3 }); onChange(); },
+        }) : null].filter(Boolean));
+    };
+    draw();
+    return wrap;
   }
 
   // ---------------------------------------------------------------- song library (left)
@@ -327,27 +581,26 @@ export class Presenter {
       const songs = lib.songs
         .filter((s) => !q || (s.title + ' ' + s.author + ' ' + s.text).toLowerCase().includes(q))
         .sort((a, b) => (a.title || '').localeCompare(b.title || '', undefined, { sensitivity: 'base' }));
-      if (!lib.songs.length) list.append(h('div', { class: 'empty-state', text: 'No songs yet. Press + New song and paste in the words. You only do this once per song.' }));
+      if (!lib.songs.length) list.append(h('div', { class: 'empty-state', text: 'No songs yet. Press Find a song online, or + New song to paste the words in. You only do this once per song.' }));
       else if (!songs.length) list.append(h('div', { class: 'empty-state', text: 'No songs match that search.' }));
       for (const s of songs) {
         const inPlan = this.plan.items.some((x) => x.songId === s.id);
         list.append(h('div', { class: 'pl-item' + (s.id === this.libSel ? ' on' : ''), role: 'listitem' },
           h('button', { class: 'pl-main', type: 'button', onclick: () => { this.libSel = s.id; this.editSong = null; this.renderLeft(); this.renderSlides(); } },
             h('span', { class: 'pl-icon', text: '♪', 'aria-hidden': 'true' }),
-            h('span', { class: 'pl-txt' }, h('b', { text: s.title || 'Untitled song' }), h('small', { text: [s.author, inPlan ? 'in plan' : ''].filter(Boolean).join(' · ') || `${songSlides(s).length} slides` }))),
-          h('button', { class: 'btn small ghost icon add-to-plan', type: 'button', title: 'Add to service plan', 'aria-label': `Add ${s.title || 'song'} to the service plan`, text: '+', onclick: () => this.addSongToPlan(s.id) })));
+            h('span', { class: 'pl-txt' }, h('b', { text: s.title || 'Untitled song' }), h('small', { text: [s.artist || s.author, inPlan ? 'in Schedule' : ''].filter(Boolean).join(' · ') || `${songSlides(s).length} slides` }))),
+          h('button', { class: 'btn small ghost icon add-to-plan', type: 'button', title: 'Add to Schedule', 'aria-label': `Add ${s.title || 'song'} to the Schedule`, text: '+', onclick: () => this.addSongToPlan(s.id) })));
       }
     };
     search.addEventListener('input', () => { this.libQuery = search.value; fill(); });
     fill();
-    body.append(search, h('p', { class: 'hint lib-count', text: `${lib.songs.length} song${lib.songs.length === 1 ? '' : 's'} saved on this computer` }), list,
-      h('div', { class: 'pl-add' }, h('button', { class: 'btn small primary', type: 'button', text: '+ New song', onclick: () => this.newSong() })));
+    body.append(search, h('p', { class: 'hint lib-count', text: `${lib.songs.length} song${lib.songs.length === 1 ? '' : 's'} saved on this computer` }), list);
   }
 
-  newSong() {
+  newSong(title = '') {
     const lib = library();
     if (lib.songs.length >= LIB_LIMITS.songs) { toast(`The library can hold ${LIB_LIMITS.songs} songs.`); return; }
-    const s = cleanSong({ title: '', text: '' });
+    const s = cleanSong({ title: typeof title === 'string' ? title.slice(0, LIB_LIMITS.title) : '', text: '' });
     lib.songs.push(s);
     this.saveLib();
     this.leftTab = 'library';
@@ -358,14 +611,14 @@ export class Presenter {
     setTimeout(() => document.getElementById('sgText')?.focus(), 30);
   }
 
-  addSongToPlan(songId) {
-    if (this.plan.items.length >= PLAN_LIMITS.items) { toast(`The plan can hold ${PLAN_LIMITS.items} items.`); return; }
+  addSongToPlan(songId, quiet) {
+    if (this.plan.items.length >= PLAN_LIMITS.items) { toast(`The Schedule can hold ${PLAN_LIMITS.items} items.`); return; }
     const it = { id: itemId(), type: 'song', title: '', text: '', songId, bg: null };
     const at = this.plan.items.findIndex((x) => x.id === this.sel);
     this.plan.items.splice(at < 0 ? this.plan.items.length : at + 1, 0, it);
     this.sel = it.id;
     this.save();
-    toast(`Added “${(songById(songId)?.title || 'song').slice(0, 40)}” to the service plan.`, 'Show plan', () => this.setLeft('plan'));
+    toast(`Added “${(songById(songId)?.title || 'song').slice(0, 40)}” to the Schedule.`, quiet ? undefined : 'Show Schedule', quiet ? undefined : () => this.setLeft('plan'));
     if (this.leftTab === 'library') this.renderLeft(); else { this.renderPlan(); this.renderSlides(); }
     this.updateNext();
   }
@@ -387,81 +640,50 @@ export class Presenter {
     });
   }
 
-  updateBackupNote() {
-    const t = library().settings.lastBackup;
-    this.backupNote.textContent = t ? 'Last backup: ' + new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(t)) : 'No backup yet. Save one now and then, just in case.';
-  }
-
-  lookPanel() {
-    const L = this.plan.look;
-    const apply = () => { this.save(); this.send(); this.renderSlides(); };
-    const pal = PALETTES.map((p) => ({ value: p.id, label: p.name }));
-    const pickWrap = h('div', { hidden: L.scene !== 'photo' }, mediaPicker({ get: () => L.media, set: (id) => { L.media = id; apply(); } }));
-    return h('details', { class: 'look' },
-      h('summary', { text: 'Background and words look' }),
-      h('p', { class: 'hint', text: 'This is the look for everything in your plan. Any song can have its own background too.' }),
-      selectRow('Background', { options: sceneGroups(), get: () => L.scene, set: (v) => { L.scene = v; pickWrap.hidden = v !== 'photo'; apply(); } }),
-      pickWrap,
-      selectRow('Colors', { options: pal, get: () => L.palette, set: (v) => { const p = PALETTES.find((x) => x.id === v); Object.assign(L, { palette: p.id, base: p.base, c1: p.c1, c2: p.c2, c3: p.c3 }); apply(); } }),
-      selectRow('Font', { options: fontOptions, get: () => L.font, set: (v) => { L.font = v; apply(); } }),
-      selectRow('Words come in', { options: ANIMS.map((a) => ({ value: a.id, label: a.name })), get: () => L.anim, set: (v) => { L.anim = v; apply(); } }),
-      selectRow('Darken', { options: [0, 20, 35, 50, 65].map((n) => ({ value: String(n), label: n ? n + '%' : 'None' })), get: () => L.dim, set: (v) => { L.dim = Number(v); apply(); } }),
-      h('label', { class: 'switch' }, h('span', { text: 'All capital letters' }), checkbox(L.upper, (v) => { L.upper = v; apply(); })),
-      h('label', { class: 'switch' }, h('span', { text: 'See-through (for OBS)' }), checkbox(L.clear, (v) => { L.clear = v; apply(); })),
-    );
-  }
-
-  licensePanel() {
-    const st = library().settings;
-    const lic = h('input', { class: 'input', id: 'ccliLic', type: 'text', inputmode: 'numeric', maxlength: LIB_LIMITS.license, placeholder: 'Your church license number', value: st.license });
-    lic.addEventListener('input', () => { st.license = lic.value.replace(/[^0-9A-Za-z-]/g, ''); this.saveLib(); this.send(); });
-    return h('details', { class: 'look' },
-      h('summary', { text: 'Song credits (CCLI)' }),
-      h('p', { class: 'hint', text: 'If your church has a CCLI license, type its number here. Each song then shows a small credit line with its writers, copyright, and your license number.' }),
-      h('div', { class: 'row' }, h('label', { for: 'ccliLic', text: 'License #' }), lic),
-      selectRow('Show credits on', {
-        options: [{ value: 'first', label: 'First slide of each song' }, { value: 'last', label: 'Last slide of each song' }, { value: 'off', label: "Don't show" }],
-        get: () => st.credits, set: (v) => { st.credits = v; this.saveLib(); this.send(); this.renderSlides(); },
-      }));
-  }
-
-  // ---------------------------------------------------------------- plan list
+  // ---------------------------------------------------------------- Schedule list
   renderPlan() {
-    this.planList.textContent = '';
+    const list = this.planList;
+    if (!list.isConnected && this.leftTab !== 'plan') return;
+    list.textContent = '';
     if (!this.plan.items.length) {
-      this.planList.append(h('div', { class: 'empty-state', text: 'Your plan is empty. Add a song or some words below.' }));
+      list.append(h('li', { class: 'empty-state', text: 'Your Schedule is empty. Add a song or some words below.' }));
       return;
     }
+    const nx = this.nextInfo();
+    const nextId = this.live.itemId && nx.item && nx.item.id !== this.live.itemId ? nx.item.id : null;
     this.plan.items.forEach((it, i) => {
       const n = slidesFor(it).length;
       const isLive = it.id === this.live.itemId;
-      const row = h('div', { class: 'pl-item' + (it.id === this.sel ? ' on' : '') + (isLive ? ' live' : ''), role: 'listitem' },
-        h('button', { class: 'pl-main', type: 'button', onclick: () => { this.sel = it.id; this.editing = null; this.renderPlan(); this.renderSlides(); } },
-          h('span', { class: 'pl-icon', text: it.type === 'song' ? '♪' : isVideoItem(it) ? '▶' : '¶', 'aria-hidden': 'true' }),
-          h('span', { class: 'pl-txt' }, h('b', { text: itemTitle(it) }), h('small', { text: `${n} slide${n === 1 ? '' : 's'}${isLive ? ' · on screen' : ''}` }))),
+      const isNext = it.id === nextId;
+      const meta = it.type === 'timer' ? 'Countdown + announcements' : `${KIND[it.type] || 'Words'} · ${n} slide${n === 1 ? '' : 's'}`;
+      list.append(h('li', { class: 'pl-item' + (it.id === this.sel ? ' on' : '') + (isLive ? ' live' : '') + (isNext ? ' next' : '') },
+        h('button', { class: 'pl-main', type: 'button', 'aria-current': it.id === this.sel ? 'true' : undefined, onclick: () => { this.sel = it.id; this.editing = null; this.quick = null; this.showBg = false; this.renderPlan(); this.renderSlides(); } },
+          h('span', { class: 'pl-num', text: String(i + 1) }),
+          h('span', { class: 'pl-icon', 'aria-hidden': 'true' }, svgIcon(it.type === 'song' ? 'music' : it.type === 'timer' ? 'clock' : it.type === 'verse' ? 'book' : isVideoItem(it) ? 'play' : 'lines')),
+          h('span', { class: 'pl-txt' }, h('b', { text: itemTitle(it) }),
+            h('small', {}, isLive ? h('span', { class: 'chip live', text: '● On stage' }) : isNext ? h('span', { class: 'chip next', text: 'Up next →' }) : null, meta))),
         h('span', { class: 'pl-move' },
-          h('button', { class: 'btn small ghost icon', type: 'button', title: 'Move up', 'aria-label': 'Move up', disabled: i === 0, onclick: () => this.moveItem(i, -1), text: '↑' }),
-          h('button', { class: 'btn small ghost icon', type: 'button', title: 'Move down', 'aria-label': 'Move down', disabled: i === this.plan.items.length - 1, onclick: () => this.moveItem(i, 1), text: '↓' })));
-      this.planList.append(row);
+          h('button', { class: 'btn small ghost icon', type: 'button', title: 'Move up', 'aria-label': `Move ${itemTitle(it)} up`, disabled: i === 0, onclick: () => this.moveItem(i, -1), text: '↑' }),
+          h('button', { class: 'btn small ghost icon', type: 'button', title: 'Move down', 'aria-label': `Move ${itemTitle(it)} down`, disabled: i === this.plan.items.length - 1, onclick: () => this.moveItem(i, 1), text: '↓' }))));
     });
   }
 
   addItem(type) {
     if (type === 'song') {
       this.setLeft('library');
-      toast(library().songs.length ? 'Pick a song and press + to add it, or make a new one.' : 'Make your first song with + New song.');
+      toast(library().songs.length ? 'Pick a song and press + to add it, or use Find a song online.' : 'Use Find a song online, or + New song to paste the words.');
       return;
     }
-    if (this.plan.items.length >= PLAN_LIMITS.items) { toast(`The plan can hold ${PLAN_LIMITS.items} items.`); return; }
-    const it = { id: itemId(), type, title: '', text: '', media: '', yt: '', start: 0, loop: false, bg: null };
-    const at = this.plan.items.findIndex((x) => x.id === this.sel);
-    this.plan.items.splice(at < 0 ? this.plan.items.length : at + 1, 0, it);
+    if (this.plan.items.length >= PLAN_LIMITS.items) { toast(`The Schedule can hold ${PLAN_LIMITS.items} items.`); return; }
+    const it = type === 'timer' ? timerItem() : { id: itemId(), type, title: '', text: '', media: '', yt: '', start: 0, loop: false, bg: null, ref: '', ver: '', credit: '', per: 1 };
+    const at = type === 'timer' ? -1 : this.plan.items.findIndex((x) => x.id === this.sel);
+    this.plan.items.splice(type === 'timer' ? 0 : at < 0 ? this.plan.items.length : at + 1, 0, it);
     this.sel = it.id;
-    this.editing = type === 'video' ? null : it.id;
+    this.editing = type === 'text' || type === 'verse' ? it.id : null;
     this.save();
-    this.renderPlan();
+    this.renderLeft();
     this.renderSlides();
-    setTimeout(() => document.getElementById('itTitle')?.focus(), 30);
+    setTimeout(() => (document.getElementById('itTitle') || document.getElementById('vRef'))?.focus(), 30);
   }
 
   moveItem(i, d) {
@@ -471,6 +693,8 @@ export class Presenter {
     [a[i], a[j]] = [a[j], a[i]];
     this.save();
     this.renderPlan();
+    this.updateNext();
+    this.send();
   }
 
   removeItem(id) {
@@ -481,53 +705,309 @@ export class Presenter {
     if (this.live.itemId === id) { this.live = { itemId: null, idx: -1 }; this.send(); }
     this.sel = this.plan.items[Math.max(0, i - 1)]?.id || null;
     this.editing = null;
+    this.quick = null;
     this.save();
-    this.renderPlan();
+    this.renderLeft();
     this.renderSlides();
-    toast(`Removed “${itemTitle(it).slice(0, 30)}” from the plan.`, 'Undo', () => { this.plan.items = before; this.sel = id; this.save(); this.renderPlan(); this.renderSlides(); });
+    toast(`Removed “${itemTitle(it).slice(0, 30)}” from the Schedule.`, 'Undo', () => { this.plan.items = before; this.sel = id; this.save(); this.renderLeft(); this.renderSlides(); });
   }
 
-  // ---------------------------------------------------------------- slides (middle)
+  // ---------------------------------------------------------------- Pre-stage (middle)
   renderSlides() {
     const box = this.slidesBox;
     box.textContent = '';
-    if (this.editSong) { this.renderSongEditor(songById(this.editSong)); return; }
-    if (this.leftTab === 'library') { this.renderLibrarySong(songById(this.libSel)); return; }
+    this.psScroll = null;
+    this.cardBox = null;
+    const scroll = () => { const s = h('div', { class: 'ps-scroll' }); box.append(s); return s; };
+    if (this.editSong) { this.renderSongEditor(songById(this.editSong), scroll()); return; }
+    if (this.leftTab === 'library') { this.renderLibrarySong(songById(this.libSel), scroll()); return; }
     const it = this.item();
     if (!it) {
-      box.append(h('div', { class: 'sl-empty' }, h('h2', { text: 'Pick something from your plan' }), h('p', { text: 'Or add a song or some words on the left.' })));
+      scroll().append(h('div', { class: 'sl-empty' }, h('h2', { text: 'Pick something from your Schedule' }), h('p', { text: 'Or add a song or some words on the left.' })));
       return;
     }
-    if (this.editing === it.id) { this.renderEditor(it); return; }
-    if (isVideoItem(it)) { this.renderVideoItem(it); return; }
-    const slides = slidesFor(it);
+    if (this.editing === it.id && it.type === 'verse') { box.append(this.psHead(it)); this.renderVerseEditor(it, scroll()); return; }
+    if (this.editing === it.id) { this.renderEditor(it, scroll()); return; }
+    if (isVideoItem(it)) { box.append(this.psHead(it)); this.renderVideoItem(it, scroll()); return; }
     const song = songFor(it);
-    box.append(h('div', { class: 'col-head' },
-      h('h2', { text: itemTitle(it) }),
-      h('span', { class: 'spacer' }),
-      h('button', { class: 'btn small ghost danger', type: 'button', text: 'Remove from plan', onclick: () => this.removeItem(it.id) }),
-      it.type === 'song'
-        ? (song ? h('button', { class: 'btn small', type: 'button', text: 'Edit song', onclick: () => { this.editSong = song.id; this.renderSlides(); } }) : null)
-        : h('button', { class: 'btn small', type: 'button', text: 'Edit words', onclick: () => { this.editing = it.id; this.renderSlides(); } })));
+    const slides = slidesFor(it);
+    const head = this.psHead(it);
+    box.append(head);
+    if (it.type === 'timer') { this.renderTimerItem(it, scroll()); return; }
     if (it.type === 'song' && !song) {
-      box.append(h('div', { class: 'empty-state', text: 'This song was deleted from your library. Remove it from the plan, or open a backup that has it.' }));
+      scroll().append(h('div', { class: 'empty-state', text: 'This song was deleted from your library. Remove it from the Schedule, or open a backup that has it.' }));
       return;
     }
     if (!slides.length) {
-      box.append(h('div', { class: 'empty-state', text: 'No words yet. Press Edit to add them.' }));
+      scroll().append(h('div', { class: 'empty-state', text: it.type === 'verse' ? 'No verses yet. Press Change verses to add them.' : 'No words yet. Press Edit words to add them.' }));
       return;
     }
-    box.append(h('details', { class: 'more inner item-bg' },
-      h('summary', {}, h('span', { text: 'Background for this item' }), h('small', { text: it.bg ? 'Its own background' : 'Same as the rest of the plan' })),
-      this.itemLook(it)));
-    box.append(h('p', { class: 'hint', text: 'Click a slide to show it on the projector.' }));
-    box.append(this.slideGrid(slides, lookFor(this.plan, it), (i) => this.goLive(it.id, i)));
-    this.markLive();
+    head.append(h('p', { class: 'hint ps-hint' }, 'Click a slide to put it on stage. See a typo? Press ', h('b', { text: '✎ Edit' }), ' on that slide and fix it, even while it’s live.'));
+    // Jump to: one button for each part of the song.
+    const parts = [];
+    slides.forEach((s, i) => { const lab = s.label || ''; if (lab && !parts.some((p) => p.label === lab)) parts.push({ label: lab, i }); });
+    if (parts.length > 1) {
+      head.append(h('div', { class: 'jump-row' }, h('span', { class: 'jump-lab', text: 'Jump to:' }),
+        ...parts.map((p) => h('button', { class: 'btn small jump', type: 'button', text: p.label, title: `Put ${p.label} on stage`, onclick: () => this.goLive(it.id, p.i) }))));
+    }
+    this.psScroll = scroll();
+    this.cardBox = h('div', { class: 'ps-grid' });
+    this.psScroll.append(this.cardBox);
+    this.refreshCards();
+    if (it.id === this.live.itemId) this.followLive();
+  }
+
+  // The top of Pre-stage: what this is, and buttons for it. It stays put while the slides scroll.
+  psHead(it) {
+    const song = songFor(it);
+    const n = slidesFor(it).length;
+    const isLive = it.id === this.live.itemId;
+    const lit = this.item(this.live.itemId);
+    const head = h('div', { class: 'ps-head' },
+      h('div', { class: 'ps-title-row' },
+        h('div', { class: 'ps-title' },
+          h('div', { class: 'ps-kicker' }, h('span', { class: 'ps-pill', text: 'Pre-stage' }), h('span', { text: it.type === 'timer' ? KIND.timer : `${KIND[it.type] || 'Words'} · ${n} slide${n === 1 ? '' : 's'}` })),
+          h('h1', { text: itemTitle(it) })),
+        ['song', 'text', 'verse'].includes(it.type) ? h('button', { class: 'btn small', type: 'button', 'aria-expanded': String(this.showBg), text: 'Background', onclick: () => { this.showBg = !this.showBg; this.renderSlides(); } }) : null,
+        it.type === 'song' && song ? h('button', { class: 'btn small', type: 'button', text: 'Edit whole song', onclick: () => { this.editSong = song.id; this.quick = null; this.renderSlides(); } }) : null,
+        it.type === 'text' ? h('button', { class: 'btn small', type: 'button', text: 'Edit words', onclick: () => { this.editing = it.id; this.renderSlides(); } }) : null,
+        it.type === 'verse' && this.editing !== it.id ? h('button', { class: 'btn small', type: 'button', text: 'Change verses', onclick: () => { this.editing = it.id; this.renderSlides(); } }) : null,
+        h('button', { class: 'btn small ghost danger', type: 'button', text: 'Remove', title: 'Remove from the Schedule', onclick: () => this.removeItem(it.id) })));
+    if (!isLive) {
+      head.append(h('div', { class: 'ps-banner' },
+        h('span', {}, lit ? ['You’re getting ', h('b', { text: itemTitle(it) }), ' ready. The projector still shows ', h('b', { text: itemTitle(lit) }), ', so nobody sees this yet.'] : ['Nothing is on stage yet. Press ', h('b', { text: 'Start this item' }), ' or click a slide when you’re ready.']),
+        h('button', { class: 'btn small primary', type: 'button', text: 'Start this item ▶', disabled: !n, onclick: () => this.goLive(it.id, 0) })));
+    }
+    if (this.showBg && ['song', 'text', 'verse'].includes(it.type)) head.append(this.itemLook(it));
+    return head;
+  }
+
+  // Before service: your whole Timer & Announcements show, the way you built it.
+  renderTimerItem(it, box) {
+    const cfg = loadDraft() || sanitize({});
+    const sl = cfg.slides;
+    const list = sl.on ? sl.list.filter((x) => x && (x.title || x.body || (x.bg && x.bg.media))) : [];
+    box.append(
+      h('div', { class: 'ps-note' },
+        h('p', {}, 'This is your whole ', h('b', { text: 'Timer & Announcements' }), ' show, just like you built it. It loops by itself and keeps the clock on every announcement. You can get songs ready in Pre-stage while it plays.'),
+        h('div', { class: 'btn-row' }, h('a', { class: 'btn small', href: '#', text: 'Change the show' }))),
+      h('div', { class: 'ps-grid' },
+        h('div', { class: 'ps-card static' }, h('div', { class: 'ps-meta' }, h('span', { text: 'Countdown' })),
+          h('div', { class: 'ps-face is-timer' }, h('span', { class: 'ps-cd-title', text: cfg.title || 'Countdown' }), h('small', { text: cfg.time.mode === 'weekly' ? 'Every week' : cfg.time.mode === 'duration' ? 'Set length' : 'One date' }))),
+        ...list.map((a, i) => h('div', { class: 'ps-card static' }, h('div', { class: 'ps-meta' }, h('span', { text: `Announcement ${i + 1}` })),
+          h('div', { class: 'ps-face' }, h('b', { text: a.title || 'Picture' }), a.body ? h('small', { text: a.body }) : null)))),
+      sl.on ? null : h('p', { class: 'hint', text: 'Announcement slides are turned off, so only the countdown shows. Turn them on under Change the show → Slides.' }));
+  }
+
+  // Slide cards in Pre-stage. The one on stage has a filled "On stage now" bar and a
+  // solid white border. The next one has an "Up next →" bar and a dashed border.
+  // Words and shapes, not just color, so they're easy to tell apart.
+  refreshCards() {
+    const box = this.cardBox;
+    if (!box || !box.isConnected) return;
+    const it = this.item();
+    if (!it) return;
+    const slides = slidesFor(it);
+    const look = lookFor(this.plan, it);
+    const nx = this.nextInfo();
+    const canEdit = it.type === 'text' || it.type === 'verse' || (it.type === 'song' && !!songFor(it));
+    box.textContent = '';
+    slides.forEach((s, i) => {
+      const live = it.id === this.live.itemId && i === this.live.idx;
+      const next = !live && nx.item && nx.item.id === it.id && nx.idx === i;
+      const editing = this.quick && this.quick.itemId === it.id && this.quick.idx === i;
+      const label = s.label || (it.type === 'song' ? 'Words' : 'Slide');
+      const card = h('div', { class: 'ps-card' + (live ? ' live' : '') + (next ? ' next' : ''), 'data-i': i },
+        live ? h('div', { class: 'ps-bar live' }, svgIcon('broadcast'), h('span', { text: 'On stage now' })) : null,
+        next ? h('div', { class: 'ps-bar next' }, h('span', { text: 'Up next →' })) : null,
+        h('div', { class: 'ps-meta' }, h('span', { text: `${i + 1} · ${label}` }),
+          canEdit && !editing ? h('button', { class: 'btn tiny', type: 'button', text: '✎ Edit', 'aria-label': `Edit slide ${i + 1}`, onclick: () => { this.quick = { itemId: it.id, idx: i, draft: s.text + (s.title ? '\n' + (s.sub || 'Artist: ') : '') }; this.refreshCards(); setTimeout(() => box.querySelector('textarea')?.focus(), 20); } }) : null));
+      if (editing) {
+        const ta = h('textarea', { class: 'input', rows: Math.max(3, this.quick.draft.split('\n').length + 1), 'aria-label': `Words for slide ${i + 1}` });
+        ta.value = this.quick.draft;
+        ta.addEventListener('input', () => { this.quick.draft = ta.value; });
+        ta.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') { e.preventDefault(); this.quick = null; this.refreshCards(); }
+          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); this.saveQuick(it, s, ta.value); }
+        });
+        card.append(h('div', { class: 'ps-edit' },
+          h('p', { class: 'hint', text: s.title ? 'Line 1 is the song name, line 2 the artist. Press Save when you’re done.' : 'Fix the words, then press Save. If it’s on stage, the screen updates right away.' }),
+          ta,
+          h('div', { class: 'btn-row end' },
+            h('button', { class: 'btn small', type: 'button', text: 'Cancel', onclick: () => { this.quick = null; this.refreshCards(); } }),
+            h('button', { class: 'btn small primary', type: 'button', text: 'Save', onclick: () => this.saveQuick(it, s, ta.value) }))));
+      } else {
+        card.append(h('button', { class: 'ps-face', type: 'button', 'aria-label': `Put slide ${i + 1} (${label}) on stage`, style: { background: `linear-gradient(160deg, ${look.c1}66, ${look.base} 72%)` }, onclick: () => this.goLive(it.id, i) },
+          h('span', { class: 'ps-words', text: s.text }), s.sub ? h('span', { class: 'ps-sub', text: s.sub }) : null,
+          s.credit ? h('span', { class: 'sl-credit', text: 'Credit line' }) : null));
+      }
+      box.append(card);
+    });
+  }
+
+  // A Bible verse: type the reference, pick a version, and the verses come in as slides.
+  renderVerseEditor(it, box) {
+    const st = library().settings;
+    const versions = this.bibleVersions();
+    const cur = versions.find((v) => v.value === (it.verKey || '')) || versions.find((v) => v.value === st.bibleDefault) || versions[0];
+    let pick = cur.value;
+    const ref = h('input', { class: 'input', id: 'vRef', type: 'text', maxlength: 60, placeholder: 'Like John 3:16-18 or Psalm 23', value: it.ref, autocomplete: 'off' });
+    const ver = h('select', { class: 'input', id: 'vVer', 'aria-label': 'Bible version' }, ...versions.map((v) => h('option', { value: v.value, text: v.label })));
+    ver.value = pick;
+    ver.addEventListener('change', () => { pick = ver.value; });
+    const msg = h('p', { class: 'hint verse-msg', role: 'status', text: this.verseMsg || '' });
+    this.verseMsg = '';
+    const text = h('textarea', { class: 'input lyrics', id: 'vText', rows: 10, maxlength: PLAN_LIMITS.text,
+      placeholder: 'The verses show up here, one per line, with their numbers.\n\nNo internet, or using the NIV? Type or paste the verses here yourself. Leave a blank line where a new slide starts.' });
+    text.value = it.text;
+    const preview = h('div', { class: 'sg-preview' });
+    const count = h('b', { class: 'sg-count' });
+    const changed = () => {
+      it.text = text.value;
+      this.save();
+      const slides = slidesFor(it);
+      count.textContent = `${slides.length} slide${slides.length === 1 ? '' : 's'}`;
+      preview.replaceChildren(this.slideGrid(slides, lookFor(this.plan, it), null));
+      this.renderPlan();
+      if (this.live.itemId === it.id) this.send(); else this.updateNext();
+    };
+    // Put `per` verses on each slide. Each verse is one line that starts with its number.
+    const regroup = () => {
+      const lines = text.value.split('\n').map((l) => l.trim()).filter(Boolean);
+      const blocks = [];
+      for (let i = 0; i < lines.length; i += it.per) blocks.push(lines.slice(i, i + it.per).join('\n'));
+      text.value = blocks.join('\n\n');
+      changed();
+    };
+    text.addEventListener('input', changed);
+    const perSeg = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Verses on each slide' },
+      ...[1, 2, 3].map((n) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(it.per === n), text: String(n),
+        onclick: (e) => { it.per = n; perSeg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b === e.currentTarget))); regroup(); } })));
+    const go = h('button', { class: 'btn primary', type: 'submit', text: 'Get verses' });
+    const form = h('form', { class: 'verse-form', onsubmit: async (e) => {
+      e.preventDefault();
+      const r = parseRef(ref.value);
+      if (!r) { msg.textContent = 'Type a book, chapter, and verse, like John 3:16-18 or Psalm 23.'; ref.focus(); return; }
+      const v = versions.find((x) => x.value === pick) || versions[0];
+      go.disabled = true; go.textContent = 'Getting…'; msg.textContent = '';
+      try {
+        const res = await getVerses(v, r, st.bibleKey);
+        if (!res.verses.length) throw new Error('notfound');
+        it.ref = refLabel(r);
+        it.ver = v.abbr;
+        it.verKey = v.value;
+        it.credit = res.copyright;
+        it.title = '';
+        const blocks = [];
+        for (let i = 0; i < res.verses.length; i += it.per) blocks.push(res.verses.slice(i, i + it.per).map((x) => `${x.n} ${x.t}`).join('\n'));
+        text.value = blocks.join('\n\n');
+        ref.value = it.ref;
+        changed();
+        this.verseMsg = `Got ${refLabel(r)} (${v.abbr}). Fix anything you like in the box below.`;
+        this.renderSlides();
+      } catch (err) { msg.textContent = errorText(err); }
+      finally { go.disabled = false; go.textContent = 'Get verses'; }
+    } },
+      h('label', { class: 'row stack' }, h('span', { class: 'lab', text: 'Verse' }), ref),
+      h('label', { class: 'row stack' }, h('span', { class: 'lab', text: 'Version' }), ver),
+      go);
+    box.append(
+      form, msg,
+      h('div', { class: 'sg-grid' },
+        h('div', { class: 'sg-left' },
+          h('div', { class: 'row' }, h('span', { class: 'lab', text: 'Verses per slide' }), perSeg),
+          h('label', { class: 'row stack' }, h('span', { class: 'lab', text: 'Words (a blank line starts a new slide)' }), text),
+          h('p', { class: 'hint', text: st.bibleKey ? 'Licensed versions from your Bible key show their copyright in the small credit line.' : 'Want the NLT? Add your free Bible key in Settings → Bible verses. The NIV isn’t in that free plan, so paste NIV verses in yourself.' }),
+          h('div', { class: 'btn-row' }, h('button', { class: 'btn small primary', type: 'button', text: 'Done', onclick: () => { this.editing = null; this.renderSlides(); if (this.live.itemId === it.id) this.send(); } }))),
+        h('div', { class: 'sg-right' }, h('div', { class: 'sg-count-row' }, count, h('span', { class: 'hint', text: 'Here is how it will look:' })), preview)));
+    changed();
+  }
+
+  // Versions for the verse picker: the free ones, then any the church's key can use.
+  bibleVersions() {
+    const st = library().settings;
+    const out = FREE_VERSIONS.map((v) => ({ value: 'free:' + v.id, source: 'free', id: v.id, abbr: v.abbr, label: `${v.abbr} · ${v.name} (free)` }));
+    if (st.bibleKey) for (const b of st.bibleList) out.push({ value: 'key:' + b.id, source: 'key', id: b.id, abbr: b.abbr || b.name, label: `${b.abbr} · ${b.name}` });
+    return out;
+  }
+
+  biblePanel() {
+    const st = library().settings;
+    const fillDefault = () => {
+      const vs = this.bibleVersions();
+      defSel.replaceChildren(...vs.map((v) => h('option', { value: v.value, text: v.label })));
+      defSel.value = vs.some((v) => v.value === st.bibleDefault) ? st.bibleDefault : vs[0].value;
+    };
+    const defSel = h('select', { class: 'input', id: 'bibleDef' });
+    defSel.addEventListener('change', () => { st.bibleDefault = defSel.value; this.saveLib(); });
+    const key = h('input', { class: 'input', id: 'bibleKey', type: 'password', autocomplete: 'off', spellcheck: 'false', maxlength: 100, placeholder: 'Paste your API.Bible key here', value: st.bibleKey });
+    const show = h('button', { class: 'btn small', type: 'button', text: 'Show', onclick: () => { key.type = key.type === 'password' ? 'text' : 'password'; show.textContent = key.type === 'password' ? 'Show' : 'Hide'; } });
+    const status = h('p', { class: 'hint', role: 'status' });
+    const found = h('ul', { class: 'help-list' });
+    const listFound = () => found.replaceChildren(...st.bibleList.map((b) => h('li', { text: `${b.abbr} · ${b.name}` })));
+    const check = h('button', { class: 'btn small primary', type: 'button', text: 'Check key', onclick: async () => {
+      const k = key.value.trim().replace(/[^A-Za-z0-9_-]/g, '');
+      if (!k) { st.bibleKey = ''; st.bibleList = []; this.saveLib(); fillDefault(); listFound(); status.textContent = 'Key removed. The free versions still work.'; return; }
+      check.disabled = true; status.textContent = 'Checking…';
+      try {
+        const list = await listKeyBibles(k);
+        st.bibleKey = k;
+        st.bibleList = list.slice(0, 60);
+        this.saveLib();
+        fillDefault(); listFound();
+        status.textContent = list.length ? `It works. Your key can use ${list.length} version${list.length === 1 ? '' : 's'}. Pick one as the default above if you like.` : 'The key works, but no versions are turned on for it yet. Pick your Bibles on API.Bible, then press Check key again.';
+      } catch (e) { status.textContent = e.message === 'key' ? 'That key didn’t work. Copy it again from API.Bible and paste it here.' : errorText(e); }
+      finally { check.disabled = false; }
+    } });
+    const link = (href, text) => h('a', { href, target: '_blank', rel: 'noopener noreferrer', text });
+    fillDefault(); listFound();
+    return h('details', { class: 'look' },
+      h('summary', { text: 'Bible verses' }),
+      h('p', { class: 'hint', text: 'Add a verse with + Verse in the Schedule. Three versions are free and ready now: BSB, WEB, and KJV. Getting a verse needs internet. After that, it’s saved.' }),
+      h('div', { class: 'row stack' }, h('label', { for: 'bibleDef', text: 'Version to use first' }), defSel),
+      h('h4', { class: 'set-sub', text: 'Want the NLT? Set up a free Bible key' }),
+      h('p', { class: 'hint', text: 'API.Bible gives churches a free key. With it, Jericho can use up to 3 licensed versions you choose there, like the NLT. The free plan allows 5,000 lookups a month, far more than a church needs.' }),
+      h('ol', { class: 'help-list steps' },
+        h('li', {}, 'Go to ', link('https://api.bible/sign-up', 'api.bible/sign-up'), ' (or press “Start building free” on ', link('https://api.bible/', 'api.bible'), ').'),
+        h('li', { text: 'Sign up with your email and a password. Then open the email they send you and confirm your address.' }),
+        h('li', { text: 'When it asks about your app, name it something like “Our church slides.” For what it does, write “Shows Bible verses on screen during church services.” Choose the free Starter plan.' }),
+        h('li', { text: 'Pick your Bibles. Choose New Living Translation (NLT), plus up to 2 more if you want. The NIV isn’t in the free plan, so for NIV verses, paste them in yourself.' }),
+        h('li', { text: 'Copy your API key. It’s a long mix of letters and numbers on your app’s page.' }),
+        h('li', { text: 'Paste it in the box below and press Check key. Jericho lists the versions your key can use, and they show up when you add a verse.' })),
+      h('div', { class: 'row stack' }, h('label', { for: 'bibleKey', text: 'Your API.Bible key' }), h('div', { class: 'key-row' }, key, show, check)),
+      status,
+      found,
+      h('p', { class: 'hint small', text: 'Their sign-up pages may look a little different from these steps. Your key stays on this computer only. It isn’t put in backup files, so add it again on a new computer.' }));
+  }
+
+  // Save a quick fix from ✎ Edit back into the song (or the words item).
+  saveQuick(it, slide, value) {
+    if (it.type === 'song') {
+      const song = songFor(it);
+      if (!song) return;
+      if (slide.title) {
+        const lines = value.split('\n').map((x) => x.trim()).filter(Boolean);
+        const t = (lines[0] || '').replace(/^song\s*:\s*/i, '').trim();
+        if (t) song.title = t.slice(0, LIB_LIMITS.title);
+        song.artist = (lines[1] || '').replace(/^artist\s*:\s*/i, '').trim().slice(0, LIB_LIMITS.meta);
+      } else song.text = replaceSlideText(song.text, slide, value).slice(0, LIB_LIMITS.text);
+      this.saveLib();
+    } else {
+      it.text = replaceSlideText(it.text, slide, value).slice(0, PLAN_LIMITS.text);
+      this.save();
+    }
+    this.quick = null;
+    // The fix may change how many slides there are. Keep the stage on a real slide.
+    const n = this.liveSlides().length;
+    if (this.live.itemId && this.live.idx >= n) this.live.idx = Math.max(0, n - 1);
+    this.send();
+    this.renderPlan();
+    this.renderSlides();
+    toast('Fixed. It’s saved for next time too.');
   }
 
   // A video in the plan: a file saved on this computer, or a YouTube link.
-  renderVideoItem(it) {
-    const box = this.slidesBox;
+  renderVideoItem(it, box) {
     const changed = () => { this.save(); this.renderPlan(); if (this.live.itemId === it.id) this.send(); else this.updateNext(); refreshCtl?.(); };
     let refreshCtl = null;
     const title = h('input', { class: 'input', id: 'itTitle', type: 'text', maxlength: PLAN_LIMITS.title, placeholder: it.type === 'youtube' ? 'YouTube video' : 'Video name', value: it.title });
@@ -568,10 +1048,8 @@ export class Presenter {
     refreshCtl = () => { playB.disabled = !ready(); pauseB.disabled = againB.disabled = !ready() || !isLive; };
     refreshCtl();
     box.append(
-      h('div', { class: 'col-head' }, h('h2', { text: itemTitle(it) }), h('span', { class: 'spacer' }),
-        h('button', { class: 'btn small ghost danger', type: 'button', text: 'Remove from plan', onclick: () => this.removeItem(it.id) })),
       h('div', { class: 'video-item' },
-        h('div', { class: 'row stack' }, h('label', { for: 'itTitle', text: 'Name in the plan' }), title),
+        h('div', { class: 'row stack' }, h('label', { for: 'itTitle', text: 'Name in the Schedule' }), title),
         srcSeg, source),
       h('div', { class: 'video-ctl' }, playB, pauseB, againB),
       this.vStatusEl,
@@ -593,7 +1071,7 @@ export class Presenter {
     const L = this.plan.look;
     const changed = () => { this.save(); if (this.live.itemId === it.id) this.send(); else this.updateNext(); this.renderSlides(); };
     const bg = selectRow('Background', {
-      options: sceneGroups([{ group: 'Same as the rest', items: [{ value: '', label: 'Plan background' }] }]),
+      options: sceneGroups([{ group: 'Same as the rest', items: [{ value: '', label: 'Schedule background' }] }]),
       get: () => (it.bg ? it.bg.scene : ''),
       set: (v) => {
         const from = it.bg || L;
@@ -606,30 +1084,29 @@ export class Presenter {
       get: () => it.bg.palette,
       set: (v) => { const p = PALETTES.find((x) => x.id === v); if (p) Object.assign(it.bg, { palette: p.id, base: p.base, c1: p.c1, c2: p.c2, c3: p.c3 }); changed(); },
     }) : null;
-    const all = h('button', { class: 'btn small', type: 'button', text: 'Use on everything in the plan', onclick: () => {
+    const all = h('button', { class: 'btn small', type: 'button', text: 'Use on everything in the Schedule', onclick: () => {
       const before = JSON.parse(JSON.stringify(this.plan));
       if (it.bg) Object.assign(L, it.bg);
       this.plan.items.forEach((x) => { x.bg = null; });
       this.save(); this.send(); this.renderSlides();
-      toast('Everything in the plan now uses this background.', 'Undo', () => { this.plan = cleanPlan(before); this.save(); this.build(); });
+      toast('Everything in the Schedule now uses this background.', 'Undo', () => { this.plan = cleanPlan(before); this.save(); this.build(); });
     } });
     const pick = it.bg && it.bg.scene === 'photo' ? mediaPicker({ get: () => it.bg.media, set: (id) => { it.bg.media = id; changed(); } }) : null;
     return h('div', { class: 'item-look' }, bg, pick, pick ? null : colors, h('div', { class: 'btn-row' }, all));
   }
 
   // A song picked in the library: its slides, and buttons to add or edit it.
-  renderLibrarySong(song) {
-    const box = this.slidesBox;
+  renderLibrarySong(song, box) {
     if (!song) {
-      box.append(h('div', { class: 'sl-empty' }, h('h2', { text: 'Your song library' }), h('p', { text: 'Pick a song on the left to see its slides, or press + New song.' })));
+      box.append(h('div', { class: 'sl-empty' }, h('h2', { text: 'Your song library' }), h('p', { text: 'Pick a song on the left to see its slides. Use Find a song online for new ones.' })));
       return;
     }
     const slides = songSlides(song);
     box.append(
       h('div', { class: 'col-head' }, h('h2', { text: song.title || 'Untitled song' }), h('span', { class: 'spacer' }),
         h('button', { class: 'btn small', type: 'button', text: 'Edit song', onclick: () => { this.editSong = song.id; this.renderSlides(); } }),
-        h('button', { class: 'btn small primary', type: 'button', text: '+ Add to service plan', onclick: () => this.addSongToPlan(song.id) })),
-      h('p', { class: 'hint', text: song.author || ' ' }),
+        h('button', { class: 'btn small primary', type: 'button', text: '+ Add to Schedule', onclick: () => this.addSongToPlan(song.id) })),
+      h('p', { class: 'hint', text: [song.artist ? 'Artist: ' + song.artist : '', song.author ? 'Writers: ' + song.author : ''].filter(Boolean).join(' · ') || ' ' }),
       this.slideGrid(slides, this.plan.look, null),
     );
   }
@@ -640,15 +1117,14 @@ export class Presenter {
     slides.forEach((s, i) => {
       grid.append(h(onPick ? 'button' : 'div', { class: 'sl-card', type: onPick ? 'button' : undefined, 'data-i': i, style: { background: `linear-gradient(160deg, ${look.c1}66, ${look.base} 72%)` }, onclick: onPick ? () => onPick(i) : undefined },
         h('span', { class: 'sl-num', text: String(i + 1) + (s.label ? ' · ' + s.label : '') }),
-        h('span', { class: 'sl-text', text: s.text }),
+        h('span', { class: 'sl-text', text: s.text }), s.sub ? h('span', { class: 'sl-sub', text: s.sub }) : null,
         s.credit ? h('span', { class: 'sl-credit', text: 'Credit line' }) : null));
     });
     return grid;
   }
 
   // Add or change a song in the library. Paste the whole song and it makes the slides.
-  renderSongEditor(song) {
-    const box = this.slidesBox;
+  renderSongEditor(song, box) {
     if (!song) { this.editSong = null; this.renderSlides(); return; }
     const field = (id, label, key, max, ph) => {
       const i = h('input', { class: 'input', id, type: 'text', maxlength: max, placeholder: ph });
@@ -657,7 +1133,8 @@ export class Presenter {
       return [h('div', { class: 'row stack' }, h('label', { for: id, text: label }), i), i];
     };
     const [titleRow, titleIn] = field('sgTitle', 'Song name', 'title', LIB_LIMITS.title, 'Song name');
-    const [authRow, authIn] = field('sgAuthor', 'Writers', 'author', LIB_LIMITS.meta, 'Who wrote it');
+    const [authRow, authIn] = field('sgAuthor', 'Writers (for the credit line)', 'author', LIB_LIMITS.meta, 'Who wrote it');
+    const [artistRow] = field('sgArtist', 'Artist', 'artist', LIB_LIMITS.meta, 'Who sings it (shows on the title slide)');
     const [copyRow, copyIn] = field('sgCopy', 'Copyright', 'copyright', LIB_LIMITS.meta, 'Like © 2020 Song Company');
     const [ccliRow, ccliIn] = field('sgCcli', 'CCLI song #', 'ccli', 20, 'Optional');
     const text = h('textarea', { class: 'input lyrics', id: 'sgText', rows: 14, maxlength: LIB_LIMITS.text,
@@ -709,12 +1186,12 @@ export class Presenter {
     box.append(
       h('div', { class: 'col-head' }, h('h2', { text: song.title ? 'Edit song' : 'New song' }), h('span', { class: 'spacer' }),
         h('button', { class: 'btn small ghost danger', type: 'button', text: 'Delete from library', onclick: () => this.deleteSong(song.id) }),
-        this.leftTab === 'library' ? h('button', { class: 'btn small', type: 'button', text: '+ Add to service plan', onclick: () => this.addSongToPlan(song.id) }) : null,
+        this.leftTab === 'library' ? h('button', { class: 'btn small', type: 'button', text: '+ Add to Schedule', onclick: () => this.addSongToPlan(song.id) }) : null,
         h('button', { class: 'btn small primary', type: 'button', text: 'Done', onclick: () => this.closeSongEditor(song) })),
       h('p', { class: 'hint', text: inPlan ? 'Saved as you type. Changes update this song everywhere it is used.' : 'Saved as you type.' }),
       h('div', { class: 'sg-grid' },
         h('div', { class: 'sg-left' },
-          titleRow, h('div', { class: 'pair' }, authRow, ccliRow), copyRow,
+          titleRow, h('div', { class: 'pair' }, artistRow, ccliRow), authRow, copyRow,
           h('div', { class: 'row stack' }, h('label', { for: 'sgText', text: 'Words' }), text),
           h('div', { class: 'btn-row' }, breakBtn)),
         h('div', { class: 'sg-right' },
@@ -722,14 +1199,15 @@ export class Presenter {
           song.split === 'auto'
             ? h('div', { class: 'row' }, h('span', { class: 'lab', text: 'Lines per slide' }), linesSeg)
             : h('p', { class: 'hint', text: 'Each blank line in the words starts a new slide, exactly where you put it.' }),
+          h('label', { class: 'switch' }, h('span', { text: 'Start with a title slide (song and artist)' }), checkbox(song.titleSlide !== false, (on) => { song.titleSlide = on; changed(); })),
+          this.songBgControl(song, () => { this.saveLib(); changed(); }),
           h('div', { class: 'sg-count-row' }, count, h('span', { class: 'hint', text: 'Here is how it will look:' })),
           preview)),
     );
     changed();
   }
 
-  renderEditor(it) {
-    const box = this.slidesBox;
+  renderEditor(it, box) {
     const isSong = it.type === 'song';
     const title = h('input', { class: 'input', id: 'itTitle', type: 'text', maxlength: PLAN_LIMITS.title, placeholder: isSong ? 'Song name' : 'Name (like Welcome or Sermon notes)' });
     title.value = it.title;
@@ -745,99 +1223,129 @@ export class Presenter {
     upd();
     box.append(
       h('div', { class: 'col-head' }, h('h2', { text: isSong ? 'Song words' : 'Words' }), h('span', { class: 'spacer' }),
-        h('button', { class: 'btn small ghost danger', type: 'button', text: 'Remove from plan', onclick: () => this.removeItem(it.id) }),
+        h('button', { class: 'btn small ghost danger', type: 'button', text: 'Remove from Schedule', onclick: () => this.removeItem(it.id) }),
         h('button', { class: 'btn small primary', type: 'button', text: 'Done', onclick: () => { this.editing = null; this.renderSlides(); if (this.live.itemId === it.id) this.send(); } })),
       h('div', { class: 'row stack' }, h('label', { for: 'itTitle', text: 'Name' }), title),
       h('div', { class: 'row stack' }, h('label', { for: 'itText', text: isSong ? 'Words (a blank line starts a new slide)' : 'Words' }), text),
       h('div', { class: 'ed-foot' }, count,
-        isSong ? h('span', { class: 'hint', text: 'Long verses are split into slides of up to 4 lines. Only show songs your church is licensed to use (for example, through CCLI).' }) : null),
+        isSong ? h('span', { class: 'hint', text: 'Only show songs your church is licensed to use (for example, through CCLI).' }) : null),
     );
   }
 
-  markLive() {
-    if (this.leftTab !== 'plan' || this.editSong) { if (this.leftTab === 'plan') this.renderPlan(); return; }
-    this.slidesBox.querySelectorAll('.sl-card').forEach((c) => {
-      const on = this.sel === this.live.itemId && Number(c.dataset.i) === this.live.idx;
-      c.classList.toggle('live', on);
-      if (on) c.scrollIntoView({ block: 'nearest' });
-    });
-    this.renderPlan();
+  updateCaption() {
+    if (!this.caption) return;
+    const it = this.item(this.live.itemId);
+    const slides = this.liveSlides();
+    this.caption.textContent = this.black ? 'Black screen is on' : this.logo ? 'Logo is showing' : this.clear ? 'Words are hidden'
+      : !it ? 'Nothing on stage yet' : it.type === 'timer' ? 'Timer & Announcements' : isVideoItem(it) ? `${itemTitle(it)} · ${this.vPlaying ? 'playing' : 'paused'}` : `${itemTitle(it)} · ${this.live.idx + 1} of ${slides.length}`;
   }
 
   updateNext() {
-    const slides = this.liveSlides();
-    let next = slides[this.live.idx + 1];
-    let note = '';
-    let nextItem = this.item(this.live.itemId);
-    if (!next && this.live.itemId) {
-      const items = this.plan.items;
-      const k = items.findIndex((x) => x.id === this.live.itemId) + 1;
-      if (items[k]) { next = slidesFor(items[k])[0]; note = itemTitle(items[k]); nextItem = items[k]; }
-    }
-    if (!this.live.itemId) { nextItem = this.item(); next = slidesFor(nextItem)[0]; }
-    this.nextView.setLook(lookFor(this.plan, nextItem));
-    this.nextView.show({ text: next ? next.text : '', credit: next ? next.credit : '' });
-    this.nextLabel.textContent = next ? (note ? 'Starts ' + note : next.label || '') : 'End of plan';
-    const it = this.item(this.live.itemId);
-    this.liveLabel.textContent = this.screen === 'countdown' ? 'Countdown' : this.black ? 'Black screen is on' : this.clear ? 'Words are cleared' : it ? `${itemTitle(it)} · ${this.live.idx + 1} of ${slides.length}` : 'Nothing showing yet';
+    const n = this.nextInfo();
+    this.nextView.setLook(lookFor(this.plan, n.item));
+    this.nextView.show({ text: n.slide && !n.slide.timer ? n.slide.text : n.slide && n.slide.timer ? 'Timer & Announcements' : '', sub: n.slide ? n.slide.sub : '', credit: '' });
+    this.nextLabel.textContent = !n.slide ? 'End of the schedule' : n.item.id !== this.live.itemId ? 'Starts ' + itemTitle(n.item) : `${n.slide.label || 'Slide'} · ${n.idx + 1}`;
   }
 
   updateButtons() {
-    this.blackBtn.classList.toggle('on', this.black);
-    this.blackBtn.setAttribute('aria-pressed', String(this.black));
-    this.clearBtn.classList.toggle('on', this.clear);
-    this.clearBtn.setAttribute('aria-pressed', String(this.clear));
+    for (const [b, on] of [[this.blackBtn, this.black], [this.clearBtn, this.clear], [this.logoBtn, this.logo]]) {
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
+    }
   }
 
   // ---------------------------------------------------------------- backup file
-  exportPlan() {
-    const data = { kind: 'kairos-backup', v: 1, saved: new Date().toISOString(), library: library(), plan: this.plan };
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-    const day = new Date().toISOString().slice(0, 10);
-    const a = h('a', { href: URL.createObjectURL(blob), download: `kairos-backup-${day}.json` });
+  // One file with everything: songs, Schedule, the timer show, pictures, and the song log.
+  async exportAll(withVideos) {
+    toast('Making your backup file…');
+    const media = await exportMedia(withVideos ? ['image', 'video'] : ['image']);
+    let timer = null;
+    try { timer = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); } catch { /* none */ }
+    // The Bible key stays on this computer. It doesn't go into backup files.
+    const lib = { ...library(), settings: { ...library().settings, bibleKey: '', bibleList: [] } };
+    const data = { kind: 'jericho-backup', v: 2, saved: new Date().toISOString(), library: lib, plan: this.plan, timer, songLog: songLog(), media };
+    const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
+    const church = (library().settings.church || '').replace(/[^\w -]+/g, '').trim().replace(/\s+/g, '-').slice(0, 30).toLowerCase();
+    download(blob, `jericho-backup-${church ? church + '-' : ''}${today()}.json`);
     library().settings.lastBackup = Date.now();
     saveLibrary();
     this.updateBackupNote();
-    document.body.append(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-    toast('Backup file saved. Keep it somewhere safe, like a USB drive or cloud folder.');
+    toast(`Backup file saved (${formatSize(blob.size)}). Keep it somewhere safe, like a USB drive or cloud folder.`);
   }
 
-  importPlan() {
+  importAll() {
     const input = h('input', { type: 'file', accept: '.json,application/json' });
     input.onchange = async () => {
       const f = input.files[0];
       if (!f) return;
-      if (f.size > 9000000) { toast('That file is too big to be a Kairos backup.'); return; }
+      if (f.size > 900e6) { toast('That file is too big to be a Jericho backup.'); return; }
+      let data;
+      try { data = JSON.parse(await f.text()); } catch { data = null; }
+      if (!data || (data.kind !== 'jericho-backup' && data.kind !== 'kairos-backup')) { toast("That file didn't open. Make sure it's a Jericho backup file."); return; }
+      const what = ['songs (added to your library)', 'your Schedule'].concat(data.timer ? ['your Timer & Announcements show'] : []).concat(Array.isArray(data.media) && data.media.length ? [`${data.media.length} pictures or videos`] : []);
+      if (!confirm(`Open this backup from ${data.saved ? new Date(data.saved).toLocaleDateString() : 'an earlier date'}?\n\nIt brings in ${what.join(', ')}. Your current Schedule${data.timer ? ' and timer show' : ''} will be replaced.`)) return;
       try {
-        const prev = this.plan;
-        const prevLib = JSON.parse(JSON.stringify(library()));
-        const data = JSON.parse(await f.text());
-        if (data && data.kind === 'kairos-backup') {
-          // Songs from the file are added to the ones already here (same song = replaced).
-          const incoming = cleanLibrary(data.library);
-          const lib = library();
-          for (const s of incoming.songs) {
-            const i = lib.songs.findIndex((x) => x.id === s.id);
-            if (i >= 0) lib.songs[i] = s; else lib.songs.push(s);
-          }
-          if (incoming.settings.license && !lib.settings.license) lib.settings.license = incoming.settings.license;
-          saveLibrary();
-          this.plan = cleanPlan(data.plan);
-        } else this.plan = cleanPlan(data);
-        migratePlan(this.plan);
+        const incoming = cleanLibrary(data.library);
+        const lib = library();
+        for (const s of incoming.songs) {
+          const i = lib.songs.findIndex((x) => x.id === s.id);
+          if (i >= 0) lib.songs[i] = s; else lib.songs.push(s);
+        }
+        for (const k of ['license', 'church', 'logo']) if (incoming.settings[k] && !lib.settings[k]) lib.settings[k] = incoming.settings[k];
+        saveLibrary();
+        const plan = cleanPlan(data.plan);
+        if (!(data.plan && data.plan.v >= 2) && !plan.items.some((x) => x.type === 'timer')) plan.items.unshift(timerItem());
+        migratePlan(plan);
+        this.plan = plan;
+        if (data.timer && typeof data.timer === 'object') {
+          const cfg = sanitize(data.timer);
+          try { localStorage.setItem(DRAFT_KEY, JSON.stringify(cfg)); } catch { /* full */ }
+          window.dispatchEvent(new CustomEvent('kairos:draft-restored', { detail: cfg }));
+        }
+        const n = await importMedia(data.media);
+        if (Array.isArray(data.songLog)) mergeSongLog(data.songLog);
         this.sel = this.plan.items[0]?.id || null;
         this.live = { itemId: null, idx: -1 };
+        this.screen = 'words';
         this.save();
+        this.settingsDlg.close();
         this.build();
-        toast(`Opened ${library().songs.length} songs and a plan with ${this.plan.items.length} items.`, 'Undo', () => { setLibrary(prevLib); this.plan = prev; this.save(); this.build(); });
-      } catch { toast("That file didn't open. Make sure it's a Kairos backup file."); }
+        toast(`Opened. ${library().songs.length} songs in your library, ${this.plan.items.length} items in the Schedule${n ? `, ${n} pictures or videos` : ''}.`);
+      } catch { toast("Part of that backup didn't open. Your songs that did open are saved."); }
     };
     input.click();
   }
 
-  show() { this.root.hidden = false; this.send(); }
-  hide() { this.root.hidden = true; this.liveView.stop(); this.nextView.stop(); }
+  show() {
+    this.root.hidden = false;
+    this.send();
+    if (!tourDone()) setTimeout(() => { if (!this.root.hidden) this.tour(); }, 700);
+  }
+  hide() { this.root.hidden = true; this.liveView.stop(); this.nextView.stop(); this.cdStage?.stop(); this.cdRunning = false; clearInterval(this.cdLoop); }
+}
+
+function download(blob, name) {
+  const a = h('a', { href: URL.createObjectURL(blob), download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+
+// "Sunday, Dec 6": the next Sunday, or today if it's Sunday.
+function serviceDay() {
+  const d = new Date();
+  d.setDate(d.getDate() + ((7 - d.getDay()) % 7));
+  return new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'short', day: 'numeric' }).format(d);
+}
+
+// The Jericho mark: two towers and a wall.
+function jerichoMark() {
+  const ns = 'http://www.w3.org/2000/svg';
+  const s = document.createElementNS(ns, 'svg');
+  s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); s.setAttribute('class', 'brand-mark');
+  for (const d of ['M3 20h18', 'M5 20V10l2-2 2 2v10', 'M15 20V10l2-2 2 2v10', 'M9 14h6', 'M9 17h6']) {
+    const p = document.createElementNS(ns, 'path'); p.setAttribute('d', d); s.append(p);
+  }
+  return s;
 }
 
 function checkbox(val, set) {
@@ -866,6 +1374,13 @@ function svgIcon(name = 'screen') {
     screen: ['M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', 'M8 21h8M12 17v4'],
     clock: ['M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16z', 'M12 9v4l2.5 2', 'M10 2h4'],
     music: ['M9 18V5l12-2v13', 'M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', 'M18 19a3 3 0 1 0 0-6 3 3 0 0 0 0 6z'],
+    lines: ['M4 6h16M4 12h16M4 18h10'],
+    book: ['M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z', 'M4 19V5', 'M12 7v6M9.5 9.5h5'],
+    live: ['M2 7h20v10H2z', 'M5 14h9'],
+    play: ['M6 4l14 8-14 8z'],
+    search: ['M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z', 'M21 21l-4.3-4.3'],
+    stage: ['M2 5h20v11H2z', 'M7 20h10', 'M6 9h8M6 12h5'],
+    broadcast: ['M12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4z', 'M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4'],
   }[name] || [];
   for (const d of paths) { const p = document.createElementNS(ns, 'path'); p.setAttribute('d', d); s.append(p); }
   return s;
@@ -877,11 +1392,11 @@ export class Projector {
     this.root = root;
     root.textContent = '';
     const stage = h('div', { class: 'out-stage' });
-    const hint = h('div', { class: 'out-hint' }, h('b', { text: 'Projector screen' }), h('span', { text: 'Press F or double-click for full screen. Control everything from the Worship window.' }));
+    const hint = h('div', { class: 'out-hint' }, h('b', { text: 'Projector screen' }), h('span', { text: 'Press F or double-click for full screen. Run everything from the Worship window.' }));
     root.append(stage, hint);
     this.hint = hint;
     this.view = new LiveView(stage, { animate: true });
-    // The countdown layer: same design as the countdown maker, updated live when it changes there.
+    // The Timer & Announcements show: same design as in its own tab, updated live when it changes there.
     this.cdBox = h('div', { class: 'out-countdown', hidden: true });
     root.insertBefore(this.cdBox, hint);
     this.vidBox = h('div', { class: 'out-video', hidden: true });
@@ -897,18 +1412,25 @@ export class Projector {
       this.chan.onmessage = (e) => {
         const d = e.data;
         if (!d || d.type !== 'state') return;
-        this.setScreen(d.screen === 'countdown' ? 'countdown' : 'words');
-        this.applyVideo(this.screen === 'countdown' ? null : d.video, !!d.black);
-        if (this.screen === 'countdown') return;
+        // Logo and Black screen go on top of the timer show too.
+        const scr = d.screen === 'countdown' && !d.black && !d.logo ? 'countdown' : 'words';
+        this.setScreen(scr);
+        this.applyVideo(scr === 'countdown' ? null : d.video, !!d.black || !!d.logo);
+        this.syncLogo(typeof d.logoId === 'string' ? d.logoId : '');
+        if (scr === 'countdown') return;
         const look = cleanPlan({ look: d.look }).look;
         const key = JSON.stringify(look);
         if (key !== this.lookKey) { this.lookKey = key; this.view.setLook(look); }
         document.documentElement.classList.toggle('see-through', look.clear);
-        this.view.show({ text: typeof d.text === 'string' ? d.text.slice(0, 2000) : '', credit: typeof d.credit === 'string' ? d.credit.slice(0, 600) : '', black: !!d.black, clear: !!d.clear });
+        const s = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
+        this.view.show({ text: s(d.text, 2000), sub: s(d.sub, 300), credit: s(d.credit, 600), black: !!d.black, clear: !!d.clear, logo: !!d.logo });
       };
-      this.chan.postMessage({ type: 'hello' });
+      this.chan.postMessage({ type: 'hello', role: 'projector' });
+      // Let the control screen know this window is still open.
+      setInterval(() => { try { this.chan.postMessage({ type: 'here', role: 'projector' }); } catch { /* closed */ } }, 4000);
+      window.addEventListener('pagehide', () => { try { this.chan.postMessage({ type: 'bye', role: 'projector' }); } catch { /* closed */ } });
     }
-    document.title = 'Kairos projector';
+    document.title = 'Jericho projector';
     const fs = () => {
       const de = document.documentElement;
       if (document.fullscreenElement) document.exitFullscreen?.();
@@ -920,6 +1442,13 @@ export class Projector {
     root.onpointermove = poke;
     poke();
     if ('wakeLock' in navigator) navigator.wakeLock.request('screen').catch(() => {});
+  }
+
+  async syncLogo(id) {
+    if (id === this.logoId) return;
+    this.logoId = id;
+    const url = id ? await mediaUrl(id) : null;
+    if (this.logoId === id) this.view.setLogo(url);
   }
 
   // ---- video on the projector

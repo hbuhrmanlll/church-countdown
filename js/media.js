@@ -140,3 +140,51 @@ export function bgElement(id) {
 export function formatSize(n) {
   return n > 1e9 ? (n / 1e9).toFixed(1) + ' GB' : n > 1e6 ? Math.round(n / 1e6) + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' KB';
 }
+
+// ---------------------------------------------------------------- backup file support
+// Every saved file with its bytes as a data: URL, for the backup file.
+// `kinds` picks which ones (pictures are small, videos can be huge).
+export async function exportMedia(kinds = ['image']) {
+  const out = [];
+  let all = [];
+  try { all = await tx('readonly', (s) => reqP(s.getAll())); } catch { return out; }
+  for (const r of all) {
+    if (!kinds.includes(r.kind) || !(r.blob instanceof Blob)) continue;
+    const data = await new Promise((resolve) => {
+      const fr = new FileReader();
+      fr.onload = () => resolve(fr.result);
+      fr.onerror = () => resolve('');
+      fr.readAsDataURL(r.blob);
+    });
+    if (data) out.push({ id: r.id, kind: r.kind, name: r.name, type: r.type, added: r.added, data });
+  }
+  return out;
+}
+
+// Put files from a backup back, keeping their ids so everything that uses them still works.
+export async function importMedia(list) {
+  let n = 0;
+  if (!Array.isArray(list)) return n;
+  const have = new Set((await listMedia()).map((m) => m.id));
+  for (const m of list.slice(0, MEDIA_LIMITS.count)) {
+    if (!m || !MEDIA_ID.test(m.id || '') || have.has(m.id) || typeof m.data !== 'string') continue;
+    const match = /^data:([\w/+.-]+);base64,/.exec(m.data);
+    const kind = match && kindOf(match[1]);
+    if (!kind) continue;
+    try {
+      // Decode by hand: the page's safety rules don't let fetch() read data: links.
+      const bin = atob(m.data.slice(match[0].length));
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const blob = new Blob([bytes], { type: match[1] });
+      if (blob.size > MEDIA_LIMITS[kind]) continue;
+      const name = String(m.name || '').slice(0, 80);
+      await tx('readwrite', (s) => s.put({ id: m.id, kind, name, type: match[1], size: blob.size, added: Number(m.added) || Date.now(), blob }));
+      n++;
+    } catch { /* skip a broken file */ }
+  }
+  metaCache = null;
+  bc?.postMessage('add');
+  changed();
+  return n;
+}

@@ -1,6 +1,8 @@
-# Kairos Countdown
+# Jericho
 
-A free, animated countdown timer for churches. Pick a time, add your own words anywhere on the screen, choose a moving background, and share it as a link. Open the link on the church screen and press **F** for full screen.
+A free church presentation app. Run the countdown and announcements before service, then put song words, Bible verses, and messages on the big screen. No account, no install, nothing to buy.
+
+The name comes from Joshua 6, where the walls came down after the people worshipped together.
 
 **Use it:** https://hbuhrmanlll.github.io/church-countdown/
 
@@ -23,18 +25,40 @@ A free, animated countdown timer for churches. Pick a time, add your own words a
 - **The link is the save file.** All settings ride inside the link (after the `#`), so nothing is stored on a server and no account is needed.
 - Made for projectors: text scales to any screen size, the screen stays awake, and the mouse hides itself.
 
-## Worship mode (song words and messages)
+## Worship (running the service)
 
-Press **Worship** in the switch at the top of the countdown maker.
+Press **Worship** in the switch at the top. The screen has three columns:
 
-1. Open the **Song library** and press **+ New song**. Paste the whole song. Kairos makes the slides for you (pick 2 to 6 lines per slide), or choose **I'll set the breaks** and every blank line starts a new slide. A line like `Chorus` or `Verse 2` above a part labels it. If you paste from SongSelect, the song name, writers, copyright, and CCLI numbers fill in by themselves.
-2. Press **+** next to a song to add it to the **Service plan**. Use **+ Words** for announcements, scripture, or sermon points. Songs stay in the library for next week.
-3. Press **Open projector screen**. In Chrome or Edge it can open right on your second screen. Otherwise drag the window there. Click it and press **F** for full screen.
-4. Click any slide to show it. Use **Next** and **Back** (or the arrow keys and space bar), **Clear words** (C), and **Black screen** (B).
+- **Schedule** (left): everything in today's service, in order. Add items with **Find a song online**, **+ Song**, **+ Verse**, **+ Words**, and **+ Video**. The **Timer & Announcements** item plays your whole countdown show, slides and all.
+- **Pre-stage** (middle): the slides of the item you picked. Click a slide to put it on stage. **Jump to** buttons take you to Verse 1, Chorus, and so on. Every slide has a **✎ Edit** button for quick fixes, even while it's on stage.
+- **On stage** (right): what the room sees now, big **Back** and **Next** buttons, **Hide words**, **Black screen**, **Logo**, and a preview marked **Up next →**.
+
+The slide on stage has an **On stage now** bar and a solid white border. The next one has an **Up next →** bar and a dashed border. Words and shapes mark them, so you never have to tell colors apart.
+
+Press **?** at the top for help, or to take the short tour again. You can skip the tour at any tip.
+
+### Songs
+
+- Every song starts with a title slide: **Song: name**, then **Artist: name** a bit smaller.
+- Songs use 2 lines per slide by default, with big words. You can pick 3 or 4 in the song editor.
+- **Find a song online** searches LRCLIB, a free lyrics site. Each result shows who sang it. Check the words before Sunday, since they come from recordings. If a song isn't there, use the Google search link or paste the words yourself.
+
+### Bible verses
+
+Press **+ Verse**, type a reference like `John 3:16-18`, and press **Get verses**. Pick 1, 2, or 3 verses per slide.
+
+- Free and ready now: **BSB**, **WEB**, and **KJV**.
+- Want the **NLT** or another licensed version? Open **Settings → Bible verses** and follow the steps to get a free API.Bible key. The key stays on this computer and is left out of backups.
+- The **NIV** is not part of API.Bible's free plan. Paste NIV verses in with **+ Words**.
+
+### Stage screen and livestream
+
+- **Stage screen** opens a window for the band or speaker: the clock, the words now, and the words coming next.
+- **Livestream** opens a lyrics bar on a green background. In OBS, add a **Window Capture** of that window, then add a **Chroma Key** filter. Only the bar shows over your video.
 
 ### Countdown before service
 
-Use the **Countdown | Worship** switch at the top to move between the countdown maker and Worship mode. In Worship mode, **Projector shows: Countdown** puts your countdown and announcement slides on the projector window, and it keeps running while you switch back and forth or build your plan. Changes you make in the countdown maker show up on the projector right away. Click any slide (or **Song words**) when you're ready for the words.
+Use the **Timer & Announcements | Worship** switch at the top. Put the **Timer & Announcements** item on stage and your whole show loops on the projector while you get songs ready in Pre-stage.
 
 ### Your own pictures and videos
 
@@ -42,15 +66,15 @@ Pick **My picture or video** as a background (for the countdown, one announcemen
 
 ### Videos in the plan
 
-Press **+ Video** in the service plan. Pick a saved video file (best: works offline, no ads, plays with sound) or paste a YouTube link (needs internet; YouTube may show ads, and some videos can't be played outside YouTube). **Play on screen**, **Pause**, and **Start over** control the projector, and P plays or pauses. Black screen also pauses the video. If the browser blocks sound, click the projector window once. Showing videos in church may need a video license (for example CVLI), which is separate from a CCLI song license.
+Press **+ Video** in the Schedule. Pick a saved video file (best: works offline, no ads, plays with sound) or paste a YouTube link (needs internet; YouTube may show ads, and some videos can't be played outside YouTube). **Play on screen**, **Pause**, and **Start over** control the projector, and P plays or pauses. Black screen also pauses the video. If the browser blocks sound, click the projector window once. Showing videos in church may need a video license (for example CVLI), which is separate from a CCLI song license.
 
 ### Song credits (CCLI)
 
-Only show songs your church is licensed to use. If your church has a CCLI license, open **Song credits (CCLI)** and type your license number. Each song then shows a small credit line (song name, writers, copyright, CCLI song number, and your license number) on its first or last slide. You still report song use on the CCLI website.
+Only show songs your church is licensed to use. If your church has a CCLI license, open **Settings → Church setup** and type your license number. Each song then shows a small credit line (song name, writers, copyright, CCLI song number, and your license number) on its first or last slide. Jericho keeps a song log each time a song goes on stage. **Settings → Song report** downloads it as a spreadsheet to help with your CCLI report. You still send the report on the CCLI website.
 
 ### Install it and keep your songs safe
 
-In Chrome or Edge, press **Install app** (or the install icon in the address bar). Kairos gets its own icon and window and works without internet. Your songs and plan are saved on this computer between sessions. Use **Save backup file** now and then to keep a copy or move everything to another computer. **Open backup file** adds those songs to your library.
+In Chrome or Edge, press **Install app** (or the install icon in the address bar). Jericho gets its own icon and window and works without internet. Your songs, Schedule, timer show, and pictures are saved on this computer between sessions. Use **Settings → Backup** now and then to save one file with all of it (videos too, if you check the box). Opening that file on another computer brings everything back.
 
 ## Keyboard (on the big screen)
 

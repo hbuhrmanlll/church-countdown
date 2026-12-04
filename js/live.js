@@ -1,7 +1,8 @@
 // Shared pieces for Worship mode: the lyric screen, lyric splitting, and the
 // saved service plan. Used by the control screen and the projector window.
-import { SceneRunner } from './scenes.js?v=1.9.0';
-import { FONTS, PALETTES, SCENE_LIST, ANIMS, animFrames, cleanBg, mediaId } from './config.js?v=1.9.0';
+import { SceneRunner } from './scenes.js?v=2.0.0';
+import { FONTS, PALETTES, SCENE_LIST, ANIMS, animFrames, cleanBg, mediaId } from './config.js?v=2.0.0';
+import { parseRef, refLabel } from './bible.js?v=2.0.0';
 
 export const CHANNEL = 'kairos-live';
 const PLAN_KEY = 'kairos.service.v1';
@@ -15,21 +16,39 @@ const el = (tag, cls) => { const e = document.createElement(tag); if (cls) e.cla
 const LABEL = /^\[?\s*(verse|chorus|refrain|bridge|pre[- ]?chorus|tag|intro|outro|ending|interlude|vamp)\b[^\]]{0,12}\]?\s*:?$/i;
 
 export function splitSlides(text, maxLines = 4) {
+  // Each slide remembers which lines of the original text it came from
+  // (start and end), so a quick fix on one slide can be written back.
   const out = [];
-  const blocks = String(text || '').replace(/\r/g, '').split(/\n\s*\n/);
-  let label = '';
-  for (const block of blocks) {
-    const lines = block.split('\n').map((l) => l.trim()).filter(Boolean);
-    if (!lines.length) continue;
-    if (LABEL.test(lines[0])) { label = lines.shift().replace(/[[\]:]/g, '').trim(); }
+  const all = String(text || '').replace(/\r/g, '').split('\n');
+  const blocks = [];
+  let cur = null;
+  all.forEach((raw, n) => {
+    if (!raw.trim()) { cur = null; return; }
+    if (!cur) { cur = []; blocks.push(cur); }
+    cur.push({ t: raw.trim(), n });
+  });
+  for (const lines of blocks) {
+    let label = '';
+    if (LABEL.test(lines[0].t)) label = lines.shift().t.replace(/[[\]:]/g, '').trim();
     if (!lines.length) continue;
     // Split evenly, so 6 lines become 3 + 3 instead of 4 + 2.
     const parts = Math.ceil(lines.length / maxLines);
     const per = Math.ceil(lines.length / parts);
-    for (let i = 0; i < lines.length; i += per) out.push({ label, text: lines.slice(i, i + per).join('\n') });
-    label = '';
+    for (let i = 0; i < lines.length; i += per) {
+      const part = lines.slice(i, i + per);
+      out.push({ label, text: part.map((x) => x.t).join('\n'), start: part[0].n, end: part[part.length - 1].n });
+    }
   }
   return out;
+}
+
+// Put new words in place of one slide's lines, keeping the rest of the text as it was.
+export function replaceSlideText(text, slide, words) {
+  const all = String(text || '').replace(/\r/g, '').split('\n');
+  const lines = String(words || '').replace(/\r/g, '').split('\n').map((l) => l.trim()).filter(Boolean);
+  if (!slide || !(slide.start >= 0) || slide.end >= all.length) return text;
+  all.splice(slide.start, slide.end - slide.start + 1, ...lines);
+  return all.join('\n');
 }
 
 // ---------------------------------------------------------------- song library
@@ -44,11 +63,14 @@ export function cleanSong(x) {
     id: typeof x.id === 'string' && /^[a-z0-9]{1,24}$/i.test(x.id) ? x.id : itemId(),
     title: str(x.title, LIB_LIMITS.title),
     author: str(x.author, LIB_LIMITS.meta),
+    artist: str(x.artist, LIB_LIMITS.meta),
+    titleSlide: x.titleSlide !== false,
+    bg: cleanBg(x.bg),
     copyright: str(x.copyright, LIB_LIMITS.meta),
     ccli: str(x.ccli, 20).replace(/[^0-9]/g, ''),
     text: str(x.text, LIB_LIMITS.text),
     split: x.split === 'manual' ? 'manual' : 'auto',
-    lines: Math.round(num(x.lines, 4, 1, 8)),
+    lines: Math.round(num(x.lines, 2, 1, 8)),
   };
 }
 
@@ -63,6 +85,13 @@ export function cleanLibrary(input) {
       license: str(st.license, LIB_LIMITS.license).replace(/[^0-9A-Za-z-]/g, ''),
       credits: ['first', 'last', 'off'].includes(st.credits) ? st.credits : 'first',
       lastBackup: num(st.lastBackup, 0, 0, 8.64e15),
+      church: str(st.church, 80),
+      logo: mediaId(st.logo),
+      bibleKey: str(st.bibleKey, 100).replace(/[^A-Za-z0-9_-]/g, ''),
+      bibleDefault: str(st.bibleDefault, 60),
+      bibleList: (Array.isArray(st.bibleList) ? st.bibleList : []).slice(0, 60).filter((b) => b && typeof b === 'object' && /^[\w-]{3,40}$/.test(b.id || ''))
+        .map((b) => ({ id: b.id, abbr: str(b.abbr, 20), name: str(b.name, 100) })),
+      v2: st.v2 === true,
     },
   };
 }
@@ -73,6 +102,13 @@ export function library() {
       const raw = localStorage.getItem(LIB_KEY);
       LIB = cleanLibrary(raw && raw.length < 9000000 ? JSON.parse(raw) : null);
     } catch { LIB = cleanLibrary(null); }
+    // Version 2: songs read best with 2 lines on each slide. Songs that still
+    // use the old automatic 4 lines move to 2, one time only.
+    if (!LIB.settings.v2) {
+      for (const sg of LIB.songs) if (sg.split === 'auto' && sg.lines === 4) sg.lines = 2;
+      LIB.settings.v2 = true;
+      saveLibrary();
+    }
   }
   return LIB;
 }
@@ -86,6 +122,8 @@ export function itemTitle(item) {
   if (!item) return '';
   if (item.type === 'song') { const s = songFor(item); return s ? (s.title || 'Untitled song') : 'Song not in library'; }
   if (item.type === 'video') return item.title || 'Video';
+  if (item.type === 'timer') return 'Timer & Announcements';
+  if (item.type === 'verse') return item.title || refLabel(parseRef(item.ref)) || 'Bible verse';
   if (item.type === 'youtube') return item.title || 'YouTube video';
   return item.title || 'Untitled words';
 }
@@ -128,9 +166,19 @@ export function creditFor(song, settings = library().settings) {
   return parts.filter(Boolean).join('\n');
 }
 
+// The first slide of every song: "Song: name" with "Artist: name" under it, smaller.
+export function titleSlide(song) {
+  const t = (song.title || '').trim();
+  if (!t) return null;
+  const a = (song.artist || '').trim();
+  return { label: 'Title', text: 'Song: ' + t, sub: a ? 'Artist: ' + a : '', title: true };
+}
+
 export function songSlides(song) {
   if (!song) return [];
   const slides = splitSlides(song.text, song.split === 'manual' ? 999 : song.lines);
+  const ts = song.titleSlide !== false ? titleSlide(song) : null;
+  if (ts) slides.unshift(ts);
   const credit = creditFor(song);
   if (credit && slides.length) {
     const at = library().settings.credits === 'last' ? slides.length - 1 : 0;
@@ -139,9 +187,24 @@ export function songSlides(song) {
   return slides;
 }
 
+// Bible verse slides: each slide is labeled with its reference, like "John 3:16",
+// and carries a small credit line with the reference and version.
+function verseSlides(item) {
+  const r = parseRef(item.ref);
+  const slides = splitSlides(item.text, 99);
+  const base = r ? (r.code === 'PSA' ? 'Psalm' : r.name) + ' ' + r.ch : '';
+  const credit = [r ? refLabel(r) : item.ref, item.ver ? '(' + item.ver + ')' : ''].filter(Boolean).join(' ') + (item.credit ? '\n' + item.credit : '');
+  return slides.map((s) => {
+    const n = /^(\d{1,3})\s/.exec(s.text);
+    return { ...s, label: s.label || (base && n ? base + ':' + n[1] : 'Verse'), credit: credit.trim() };
+  });
+}
+
 export function slidesFor(item) {
   if (!item) return [];
   if (item.type === 'song') return songSlides(songFor(item));
+  if (item.type === 'timer') return [{ text: '', label: 'Timer & Announcements', timer: true }];
+  if (item.type === 'verse') return verseSlides(item);
   if (isVideoItem(item)) return [{ text: '', label: item.type === 'youtube' ? 'YouTube' : 'Video', video: true }];
   return splitSlides(item.text, 99);
 }
@@ -185,10 +248,13 @@ export function defaultLook() {
 let idn = 0;
 export const itemId = () => 'i' + Date.now().toString(36) + (idn++).toString(36);
 
+export const timerItem = () => ({ id: itemId(), type: 'timer', title: '', text: '' });
+
 export function samplePlan() {
   return {
-    v: 1,
+    v: 2,
     items: [
+      timerItem(),
       { id: itemId(), type: 'text', title: 'Welcome', text: 'Welcome!\nWe are glad you are here.' },
       {
         id: itemId(), type: 'song', title: 'Amazing Grace',
@@ -210,10 +276,15 @@ export function cleanPlan(input) {
   const items = Array.isArray(c.items) ? c.items : [];
   const look = c.look && typeof c.look === 'object' ? c.look : {};
   return {
-    v: 1,
+    v: 2,
     items: items.slice(0, PLAN_LIMITS.items).filter((x) => x && typeof x === 'object').map((x) => ({
       id: typeof x.id === 'string' && /^[a-z0-9]{1,24}$/i.test(x.id) ? x.id : itemId(),
-      type: ['song', 'video', 'youtube'].includes(x.type) ? x.type : 'text',
+      type: ['song', 'video', 'youtube', 'timer', 'verse'].includes(x.type) ? x.type : 'text',
+      ref: str(x.ref, 60),
+      ver: str(x.ver, 60),
+      verKey: str(x.verKey, 60),
+      credit: str(x.credit, 300),
+      per: Math.round(num(x.per, 1, 1, 4)),
       title: str(x.title, PLAN_LIMITS.title),
       text: str(x.text, PLAN_LIMITS.text),
       songId: typeof x.songId === 'string' && /^[a-z0-9]{1,24}$/i.test(x.songId) ? x.songId : '',
@@ -242,7 +313,9 @@ export function cleanPlan(input) {
 
 // The look for one item: the plan's look, with the item's own background if it has one.
 export function lookFor(plan, item) {
-  return item && item.bg ? { ...plan.look, ...item.bg } : plan.look;
+  if (item && item.bg) return { ...plan.look, ...item.bg };
+  const song = songFor(item);
+  return song && song.bg ? { ...plan.look, ...song.bg } : plan.look;
 }
 
 // Older plans kept song words inside the plan. Move them into the library.
@@ -269,7 +342,13 @@ export function migratePlan(plan) {
 export function loadPlan() {
   try {
     const raw = localStorage.getItem(PLAN_KEY);
-    if (raw && raw.length < 600000) return cleanPlan(JSON.parse(raw));
+    if (raw && raw.length < 600000) {
+      const data = JSON.parse(raw);
+      const plan = cleanPlan(data);
+      // Version 2: the Timer & Announcements show is part of the Schedule. Add it at the top once.
+      if (!(data && data.v >= 2) && !plan.items.some((x) => x.type === 'timer')) plan.items.unshift(timerItem());
+      return plan;
+    }
   } catch { /* fall through */ }
   return samplePlan();
 }
@@ -292,7 +371,9 @@ export class LiveView {
     this.textB = el('div', 'lv-text');
     this.credit = el('div', 'lv-credit');
     this.black = el('div', 'lv-black');
-    root.append(this.canvas, this.dim, this.textA, this.textB, this.credit, this.black);
+    this.logo = el('img', 'lv-logo');
+    this.logo.alt = '';
+    root.append(this.canvas, this.dim, this.textA, this.textB, this.credit, this.logo, this.black);
     this.cur = this.textA;
     this.scene = new SceneRunner(this.canvas);
     this.shown = null;
@@ -321,18 +402,31 @@ export class LiveView {
     this.fit(this.cur);
   }
 
-  // state: { text, black, clear }
+  // A picture (like the church logo) shown over the background when Logo is on.
+  setLogo(url) {
+    if (url) this.logo.src = url; else this.logo.removeAttribute('src');
+    this.hasLogo = !!url;
+    this.root.classList.toggle('logo-on', !!(this.logoOn && this.hasLogo));
+  }
+
+  // state: { text, sub, credit, black, clear, logo }
   show(state) {
-    const text = state.clear ? '' : (state.text || '');
+    this.logoOn = !!state.logo;
+    this.root.classList.toggle('logo-on', !!(this.logoOn && this.hasLogo));
+    const hide = state.clear || this.logoOn;
+    const text = hide ? '' : (state.text || '');
+    const sub = text && state.sub ? state.sub : '';
     this.root.classList.toggle('is-black', !!state.black);
     const credit = text && state.credit ? state.credit : '';
     if (this.credit.textContent !== credit) this.credit.textContent = credit;
     this.credit.classList.toggle('on', !!credit);
     this.credit.style.fontSize = Math.max(7, this.root.clientHeight * 0.021) + 'px';
-    if (text === this.shown) return;
-    this.shown = text;
+    const key = text + '\u0000' + sub;
+    if (key === this.shown) return;
+    this.shown = key;
     const next = this.cur === this.textA ? this.textB : this.textA;
     next.textContent = text;
+    if (sub) { const s = el('span', 'lv-sub'); s.textContent = sub; next.append(s); }
     next.classList.add('on');
     this.cur.classList.remove('on');
     this.cur = next;
@@ -347,16 +441,18 @@ export class LiveView {
     if (!t || !t.textContent) return;
     const W = this.root.clientWidth, H = this.root.clientHeight;
     if (!W || !H) return;
-    const fits = () => t.scrollHeight <= H * 0.86 && t.scrollWidth <= W * 0.9;
+    // +1 because sizes round to whole pixels; without it, wrapped text could shrink to a tiny size.
+    const fits = () => t.scrollHeight <= H * 0.86 + 1 && t.scrollWidth <= Math.floor(W * 0.9) + 1;
     // First try to keep each line whole. Only wrap lines if they would get too small.
     t.style.maxWidth = 'none';
     t.style.whiteSpace = 'pre';
-    let size = H * 0.1;
+    // Big and easy to read from the back row. Two lines start at 13% of the screen height.
+    let size = H * 0.13;
     t.style.fontSize = size + 'px';
-    for (let i = 0; i < 40 && !fits() && size > H * 0.05; i++) { size *= 0.94; t.style.fontSize = size + 'px'; }
+    for (let i = 0; i < 40 && !fits() && size > H * 0.075; i++) { size *= 0.94; t.style.fontSize = size + 'px'; }
     if (fits()) return;
     t.style.whiteSpace = 'pre-line';
-    t.style.maxWidth = W * 0.9 + 'px';
+    t.style.maxWidth = Math.floor(W * 0.9) + 'px';
     for (let i = 0; i < 30 && !fits(); i++) { size *= 0.92; t.style.fontSize = size + 'px'; }
   }
 
