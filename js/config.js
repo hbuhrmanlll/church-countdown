@@ -2,7 +2,7 @@
 // Everything that comes from a link is treated as untrusted and rebuilt from
 // known-good values. Nothing from a link is ever inserted as HTML.
 
-export const APP_VERSION = '2.4.0';
+export const APP_VERSION = '2.5.0';
 
 export const FONTS = {
   outfit: { name: 'Outfit', css: "'Outfit', system-ui, sans-serif", weights: [300, 400, 500, 600, 700, 800] },
@@ -87,13 +87,13 @@ export function animFrames(kind, base = '') {
 export const LIMITS = {
   maxTexts: 12,
   maxSlides: 20,
-  maxSlideTitle: 80,
-  maxSlideBody: 300,
+  maxSlideTitle: 1000,
+  maxSlideBody: 3000,
   maxTextLen: 240,
   maxLabelLen: 24,
   maxTitleLen: 80,
-  maxHash: 12000,
-  maxJson: 40000,
+  maxHash: 80000,
+  maxJson: 200000,
 };
 
 const ENUMS = {
@@ -300,6 +300,7 @@ export function sanitize(input) {
       body: str(x.body, '', LIMITS.maxSlideBody),
       bg: cleanBg(x.bg),
       anim: x.anim === '' || x.anim == null ? '' : oneOf(x.anim, ENUMS.anim, ''),
+      secs: x.secs ? Math.round(num(x.secs, 0, 2, 600)) : 0,
     }))
     : ds.list;
   const timerFont = oneOf(tm.font, ENUMS.fonts, d.timer.font);

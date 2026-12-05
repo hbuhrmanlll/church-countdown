@@ -2,8 +2,8 @@
 // Used by both the editor preview and the full-screen display, so what you
 // see in the editor is what shows on the screen.
 
-import { FONTS, splitTime, weeklyTarget, animFrames } from './config.js?v=2.4.0';
-import { SceneRunner, hexToRgb } from './scenes.js?v=2.4.0';
+import { FONTS, splitTime, weeklyTarget, animFrames } from './config.js?v=2.5.0';
+import { SceneRunner, hexToRgb } from './scenes.js?v=2.5.0';
 
 const el = (tag, cls) => { const e = document.createElement(tag); if (cls) e.className = cls; return e; };
 
@@ -138,7 +138,7 @@ export class Stage {
     this.force = null; // 'before' | 'after' | null
     this.lastShown = null;
     this.onEnd = null;
-    this.ro = new ResizeObserver(() => { this.measure(); this.fitTimer(); });
+    this.ro = new ResizeObserver(() => { this.measure(); this.fitTimer(); this.fitSlide(); });
     this.ro.observe(root);
     this.measure();
   }
@@ -383,10 +383,33 @@ export class Stage {
 
   // Which turn of the loop is on now. With the countdown turn on, 0 is the countdown
   // and 1, 2, ... are the announcements.
+  // Each slide can have its own time. A slide with no time of its own uses the main one.
   rotation() {
     const sl = this.cfg.slides;
-    const steps = sl.list.length + (sl.clock ? 1 : 0);
-    return Math.floor(Date.now() / (sl.secs * 1000)) % steps;
+    const times = (sl.clock ? [sl.secs] : []).concat(sl.list.map((s) => s.secs || sl.secs));
+    const total = times.reduce((a, b) => a + b, 0) * 1000;
+    let at = Date.now() % total;
+    for (let i = 0; i < times.length; i++) {
+      at -= times[i] * 1000;
+      if (at < 0) return i;
+    }
+    return 0;
+  }
+
+  // Long words shrink until the whole slide fits on the screen.
+  fitSlide() {
+    const card = this.annCard;
+    if (!card || this.annIdx < 0) return;
+    card.style.setProperty('--fit', '1');
+    const room = this.root.clientHeight * 0.74;
+    if (!room || card.offsetHeight <= room) return;
+    let lo = 0.12, hi = 1;
+    for (let k = 0; k < 7; k++) {
+      const mid = (lo + hi) / 2;
+      card.style.setProperty('--fit', String(mid));
+      if (card.offsetHeight <= room) lo = mid; else hi = mid;
+    }
+    card.style.setProperty('--fit', String(lo));
   }
 
   showSlide(left) {
@@ -406,6 +429,7 @@ export class Stage {
         this.annTitle.hidden = !s.title;
         this.annBody.hidden = !s.body;
         this.annCard.classList.toggle('empty', !s.title && !s.body);
+        this.fitSlide();
         this.applyBg(s.bg ? { ...this.cfg.bg, ...s.bg } : this.cfg.bg, !first && !reduced);
         if (!first && !reduced && this.annCard.animate) {
           this.annCard.animate(animFrames(s.anim || sl.anim, 'translate(-50%, -50%)'), { duration: 800, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' });

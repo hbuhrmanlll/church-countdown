@@ -1,1 +1,1 @@
-{"version": "2.4.0", "notes": "A new opening screen (studio logo, then the Jericho title), and the studio logo in the top bar."}
+{"version": "2.5.0", "notes": "Announcement slides: Background and animation stays open until you close it, big words and details can be much longer (they shrink to fit), and any slide can have its own time."}
