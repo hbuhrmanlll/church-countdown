@@ -1,5 +1,5 @@
 // Help page and the first-time tour for the Worship screen.
-import { h } from './ui.js?v=2.2.3';
+import { h } from './ui.js?v=2.3.0';
 
 const TOUR_KEY = 'jericho.tour.v1';
 
@@ -9,6 +9,13 @@ const SECTIONS = [
     'Your Schedule is on the left. Timer & Announcements is at the top, so your countdown and announcements play before service.',
     'When service starts, press Next (or the Space bar). Jericho goes slide by slide, and on to the next item when a song ends.',
     'The middle area is Pre-stage. Click any item in the Schedule to get it ready there. Nobody sees it until it goes on stage.',
+  ]],
+  ['Get ready for Sunday', [
+    'Press Test setup at the top. It checks the projector and stage screen, shows a test screen you can read from the back row, checks your clicker, and lists what in the Schedule works without internet.',
+    'Press Saved next to Schedule to save this Schedule with a name, like Sunday morning. Next week, press Use this to start from it.',
+    'Jericho also keeps a copy of each week’s Schedule by itself for 4 weeks, under Saved → Past weeks.',
+    'When the countdown hits zero, Jericho goes on to the next item (like the first song) by itself. To turn that off, click Timer & Announcements in the Schedule and use the switch at the bottom.',
+    'In the Song library, sort by Last used or Most used. If a song is in there twice, a Clean up button shows up so you can keep the right copy.',
   ]],
   ['On stage and Up next', [
     'On stage shows exactly what the projector shows. The slide on stage has a filled “On stage now” bar and a thick white border.',

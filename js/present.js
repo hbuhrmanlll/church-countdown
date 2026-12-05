@@ -1,22 +1,24 @@
 // Worship mode control screen ("Run the service"): the Schedule on the left,
 // Pre-stage in the middle (get an item ready, click a slide to show it), and
 // On stage on the right (exactly what the projector shows, with Next and Back).
-import { h, selectRow } from './ui.js?v=2.2.3';
-import { FONTS, PALETTES, ANIMS, sanitize } from './config.js?v=2.2.3';
-import { sceneGroups, loadDraft } from './editor.js?v=2.2.3';
-import { mediaPicker } from './mediaui.js?v=2.2.3';
-import { mediaUrl, mediaInfo, exportMedia, importMedia, formatSize, cleanGroups } from './media.js?v=2.2.3';
-import { openSlideImport } from './slideimport.js?v=2.2.3';
-import { reguess, guessParts } from './songparts.js?v=2.2.3';
-import { Stage, Clock, unlockAudio, playChime } from './render.js?v=2.2.3';
+import { h, selectRow } from './ui.js?v=2.3.0';
+import { FONTS, PALETTES, ANIMS, sanitize } from './config.js?v=2.3.0';
+import { sceneGroups, loadDraft } from './editor.js?v=2.3.0';
+import { mediaPicker } from './mediaui.js?v=2.3.0';
+import { mediaUrl, mediaInfo, exportMedia, importMedia, formatSize, cleanGroups } from './media.js?v=2.3.0';
+import { openSlideImport } from './slideimport.js?v=2.3.0';
+import { reguess, guessParts } from './songparts.js?v=2.3.0';
+import { Stage, Clock, unlockAudio, playChime } from './render.js?v=2.3.0';
 import {
   CHANNEL, PLAN_LIMITS, LIB_LIMITS, LiveView, slidesFor, loadPlan, savePlan, cleanPlan, itemId, lookFor, timerItem, replaceSlideText,
   library, setLibrary, saveLibrary, songById, songFor, itemTitle, isVideoItem, youtubeId, youtubeStart, songSlides, cleanSong, cleanLibrary, migratePlan, parsePasted,
-} from './live.js?v=2.2.3';
-import { logSongUse, songReport, reportCsv, songLog, mergeSongLog, today } from './songlog.js?v=2.2.3';
-import { openFindSong } from './findsong.js?v=2.2.3';
-import { openHelp, startTour, tourDone, keysList } from './help.js?v=2.2.3';
-import { FREE_VERSIONS, parseRef, refLabel, getVerses, listKeyBibles, errorText } from './bible.js?v=2.2.3';
+} from './live.js?v=2.3.0';
+import { logSongUse, songReport, reportCsv, songLog, mergeSongLog, today } from './songlog.js?v=2.3.0';
+import { openFindSong } from './findsong.js?v=2.3.0';
+import { openSchedules, openCheck } from './sunday.js?v=2.3.0';
+import { keepWeek, savedDeckIds, repointSong, schedules, setSchedules } from './schedules.js?v=2.3.0';
+import { openHelp, startTour, tourDone, keysList } from './help.js?v=2.3.0';
+import { FREE_VERSIONS, parseRef, refLabel, getVerses, listKeyBibles, errorText } from './bible.js?v=2.3.0';
 
 const toast = (text, action, onAction) => window.dispatchEvent(new CustomEvent('kairos:toast', { detail: { text, action, onAction } }));
 const DRAFT_KEY = 'kairos.draft.v1';
@@ -31,10 +33,12 @@ export class Presenter {
     this.plan = loadPlan();
     if (migratePlan(this.plan)) savePlan(this.plan);
     // Clear out pictures from imported decks that are no longer in the Schedule.
-    cleanGroups(new Set(this.plan.items.filter((x) => x.type === 'deck').map((x) => x.id))).catch(() => {});
+    // Decks in saved Schedules keep their pictures too.
+    cleanGroups(new Set([...this.plan.items.filter((x) => x.type === 'deck').map((x) => x.id), ...savedDeckIds()])).catch(() => {});
     this.leftTab = 'plan';
     this.libSel = null;
     this.libQuery = '';
+    try { this.libSort = localStorage.getItem('jericho.libsort') || 'az'; } catch { this.libSort = 'az'; }
     this.editSong = null;
     // Ask the browser to keep our saved songs, even when space runs low.
     navigator.storage?.persist?.().catch(() => {});
@@ -112,6 +116,8 @@ export class Presenter {
       black: this.black, clear: this.clear, logo: this.logo, logoId: library().settings.logo || '',
       look: lookFor(this.plan, lit),
       itemTitle: lit ? itemTitle(lit) : '', label: (s && s.label) || '',
+      ...(this.testScreen ? { screen: 'words', video: null, black: false, clear: false, logo: false, pic: '', label: '',
+        text: 'Can you read this\nfrom the back row?', sub: 'Jericho test screen · check that no edge is cut off', credit: 'If this line is cut off, the projector is zoomed in too far' } : {}),
       next: n.slide ? { text: n.slide.timer ? '' : n.slide.text, sub: n.slide.sub || '', pic: n.slide.pic || '', label: n.slide.label || '', itemTitle: n.item && n.item.id !== this.live.itemId ? itemTitle(n.item) : '' } : null,
     };
   }
@@ -123,7 +129,7 @@ export class Presenter {
 
   save() {
     clearTimeout(this.saveT);
-    this.saveT = setTimeout(() => { this.savedNote(savePlan(this.plan)); }, 250);
+    this.saveT = setTimeout(() => { this.savedNote(savePlan(this.plan)); keepWeek(this.plan); }, 250);
   }
 
   savedNote(ok) {
@@ -219,8 +225,19 @@ export class Presenter {
     this.cdStage.start();
     this.cdClock.sync(cfg.time, true);
     clearInterval(this.cdLoop);
-    this.cdLoop = setInterval(() => this.cdStage.update(this.cdClock.remaining(cfg.time)), 250);
-    this.cdStage.update(this.cdClock.remaining(cfg.time), true);
+    this.cdLeft = this.cdClock.remaining(cfg.time);
+    this.cdLoop = setInterval(() => {
+      const left = this.cdClock.remaining(cfg.time);
+      this.cdStage.update(left);
+      // The countdown just hit zero: go on to the next item (like the first song), if that's turned on.
+      const was = this.cdLeft;
+      this.cdLeft = left;
+      if (was > 0 && left <= 0 && this.plan.autoNext !== false && this.item(this.live.itemId)?.type === 'timer' && this.nextInfo().item) {
+        this.step(1);
+        toast('The countdown hit zero, so Jericho went on to the next item.');
+      }
+    }, 250);
+    this.cdStage.update(this.cdLeft, true);
     this.cdRunning = true;
   }
 
@@ -340,6 +357,7 @@ export class Presenter {
           this.saveEl,
           this.projPill,
           h('button', { class: 'btn ghost install-btn', type: 'button', hidden: true, text: 'Install app' }),
+          this.checkBtn = h('button', { class: 'btn ghost check-btn', type: 'button', title: 'Check the projector, clicker, and what works without internet', onclick: () => this.openCheck() }, svgIcon('check'), h('span', { text: 'Test setup' })),
           this.stageBtn,
           this.lowerBtn = h('button', { class: 'btn ghost', type: 'button', title: 'A lyrics bar for your livestream (OBS Window Capture)', onclick: () => { this.openOutput('lower'); this.streamNote(); } }, svgIcon('live'), h('span', { text: 'Livestream' })),
           h('button', { class: 'btn ghost', type: 'button', onclick: () => this.openSettings() }, gearIcon(), h('span', { text: 'Settings' })),
@@ -348,7 +366,8 @@ export class Presenter {
         )),
       h('main', { class: 'pr-work' },
         this.schedCol = h('section', { class: 'pr-col pr-plan', 'aria-label': 'Schedule and song library' },
-          h('div', { class: 'sched-head' }, h('h2', { text: 'Schedule' }), h('span', { class: 'hint', text: serviceDay() })),
+          h('div', { class: 'sched-head' }, h('h2', { text: 'Schedule' }), h('span', { class: 'hint', text: serviceDay() }),
+            this.savedBtn = h('button', { class: 'btn small ghost saved-btn', type: 'button', title: 'Save this Schedule, or start from a saved one or last week’s', onclick: () => this.openSaved() }, svgIcon('folder'), h('span', { text: 'Saved' }))),
           this.leftTabs = h('div', { class: 'seg full left-tabs', role: 'tablist' },
             h('button', { type: 'button', role: 'tab', 'data-t': 'plan', onclick: () => this.setLeft('plan') }, 'Schedule'),
             h('button', { type: 'button', role: 'tab', 'data-t': 'library', onclick: () => this.setLeft('library') }, 'Song library')),
@@ -385,9 +404,50 @@ export class Presenter {
       { el: () => this.preCol, title: 'Pre-stage', text: 'Click any item in the Schedule to get it ready here. Click a slide to put it on stage. See a typo? Press ✎ Edit on that slide, even while it’s live.' },
       { el: () => this.monCol, title: 'On stage', text: 'This is exactly what the projector shows. Press Next (or the Space bar) to go slide by slide. Up next shows what’s coming.' },
       { el: () => this.stageBtn, title: 'Stage screen', text: 'Opens a window for a TV the worship team can see: the words now in big letters, the next words smaller, and the time.' },
+      { el: () => this.savedBtn, title: 'Saved Schedules', text: 'Save this Schedule with a name and start from it next week. Last week’s Schedule is kept here by itself too.' },
+      { el: () => this.checkBtn, title: 'Test setup', text: 'Run this the night before or when you get to church. It checks your screens and clicker, and shows what works if the internet drops.' },
       { el: () => this.lowerBtn, title: 'Livestream lyrics bar', text: 'Opens a window with the words in a bar over a green background. Add it in OBS with Window Capture and a Chroma Key filter, and the lyrics sit on top of your camera shot.' },
       { el: () => this.openBtn, title: 'Open the projector', text: 'Opens the window for your projector. Drag it to the projector screen, click it, and press F for full screen. The ? button brings this tour back anytime.' },
     ]);
+  }
+
+  // ---------------------------------------------------------------- saved Schedules and setup check
+  openSaved() {
+    openSchedules({
+      plan: () => this.plan,
+      title: (it) => itemTitle(it),
+      use: (plan, what) => this.useSchedule(plan, what),
+    });
+  }
+
+  // Put a saved Schedule in place of this one (null = start fresh, keeping the timer show).
+  useSchedule(plan, what) {
+    const before = JSON.parse(JSON.stringify(this.plan));
+    const next = plan ? cleanPlan(JSON.parse(JSON.stringify(plan))) : { ...cleanPlan(before), items: [] };
+    if (!plan) next.items = before.items.filter((x) => x.type === 'timer');
+    // Song items whose song was deleted from the library are left out.
+    next.items = next.items.filter((x) => x.type !== 'song' || songById(x.songId));
+    const apply = (p) => {
+      this.plan = cleanPlan(p);
+      this.live = { itemId: null, idx: -1 };
+      this.screen = 'words';
+      this.sel = this.plan.items[0]?.id || null;
+      this.editing = null; this.quick = null; this.leftTab = 'plan';
+      this.save(); this.renderLeft(); this.renderSlides(); this.send();
+    };
+    apply(next);
+    toast(plan ? `Your Schedule now matches ${what.length > 40 ? 'the saved one' : '“' + what + '”'}.` : 'Started an empty Schedule.', 'Undo', () => apply(before));
+  }
+
+  openCheck() {
+    openCheck({
+      peers: () => ({ projector: Date.now() - this.peers.projector < 10000, stage: Date.now() - this.peers.stage < 10000 }),
+      open: (kind) => this.openOutput(kind),
+      test: (on) => { this.testScreen = on; this.send(); },
+      items: () => this.plan.items,
+      title: (it) => itemTitle(it),
+      songOk: (it) => !!songFor(it),
+    });
   }
 
   // ---------------------------------------------------------------- settings
@@ -624,9 +684,13 @@ export class Presenter {
     const fill = () => {
       list.textContent = '';
       const q = this.libQuery.trim().toLowerCase();
+      const use = songUse();
+      const az = (a, b) => (a.title || '').localeCompare(b.title || '', undefined, { sensitivity: 'base' });
       const songs = lib.songs
-        .filter((s) => !q || (s.title + ' ' + s.author + ' ' + s.text).toLowerCase().includes(q))
-        .sort((a, b) => (a.title || '').localeCompare(b.title || '', undefined, { sensitivity: 'base' }));
+        .filter((s) => !q || (s.title + ' ' + s.author + ' ' + s.artist + ' ' + s.text).toLowerCase().includes(q))
+        .sort(this.libSort === 'last' ? (a, b) => (use.get(b.id)?.last || '').localeCompare(use.get(a.id)?.last || '') || az(a, b)
+          : this.libSort === 'most' ? (a, b) => (use.get(b.id)?.recent || 0) - (use.get(a.id)?.recent || 0) || az(a, b)
+            : az);
       if (!lib.songs.length) list.append(h('div', { class: 'empty-state', text: 'No songs yet. Press Find a song online, or + New song to paste the words in. You only do this once per song.' }));
       else if (!songs.length) list.append(h('div', { class: 'empty-state', text: 'No songs match that search.' }));
       for (const s of songs) {
@@ -634,13 +698,67 @@ export class Presenter {
         list.append(h('div', { class: 'pl-item' + (s.id === this.libSel ? ' on' : ''), role: 'listitem' },
           h('button', { class: 'pl-main', type: 'button', onclick: () => { this.libSel = s.id; this.editSong = null; this.renderLeft(); this.renderSlides(); } },
             h('span', { class: 'pl-icon', text: '♪', 'aria-hidden': 'true' }),
-            h('span', { class: 'pl-txt' }, h('b', { text: s.title || 'Untitled song' }), h('small', { text: [s.artist || s.author, inPlan ? 'in Schedule' : ''].filter(Boolean).join(' · ') || `${songSlides(s).length} slides` }))),
+            h('span', { class: 'pl-txt' }, h('b', { text: s.title || 'Untitled song' }), h('small', { text: [s.artist || s.author, inPlan ? 'in Schedule' : usedText(use.get(s.id))].filter(Boolean).join(' · ') || `${songSlides(s).length} slides` }))),
           h('button', { class: 'btn small ghost icon add-to-plan', type: 'button', title: 'Add to Schedule', 'aria-label': `Add ${s.title || 'song'} to the Schedule`, text: '+', onclick: () => this.addSongToPlan(s.id) })));
       }
     };
     search.addEventListener('input', () => { this.libQuery = search.value; fill(); });
+    const sort = h('select', { class: 'input lib-sort', 'aria-label': 'Sort songs' },
+      ...[['az', 'Sort: A to Z'], ['last', 'Sort: Last used'], ['most', 'Sort: Most used']].map(([v, l]) => h('option', { value: v, text: l })));
+    sort.value = this.libSort || 'az';
+    sort.addEventListener('change', () => { this.libSort = sort.value; try { localStorage.setItem('jericho.libsort', sort.value); } catch { /* ignore */ } fill(); });
+    const dups = findDuplicates(lib.songs);
     fill();
-    body.append(search, h('p', { class: 'hint lib-count', text: `${lib.songs.length} song${lib.songs.length === 1 ? '' : 's'} saved on this computer` }), list);
+    body.append(search,
+      h('div', { class: 'lib-tools' }, h('span', { class: 'hint lib-count', text: `${lib.songs.length} song${lib.songs.length === 1 ? '' : 's'}` }), sort),
+      dups.length ? h('button', { class: 'btn small dup-btn', type: 'button', onclick: () => this.openDuplicates() },
+        h('span', { 'aria-hidden': 'true', text: '!' }), h('span', { text: `${dups.length} song${dups.length === 1 ? ' is' : 's are'} in here twice. Clean up` })) :'',
+      list);
+  }
+
+  // Two copies of the same song: pick the one to keep. Schedules that used the other copy use the kept one.
+  openDuplicates() {
+    const dlg = h('dialog', { class: 'dlg find-dlg dup-dlg', 'aria-label': 'Songs that are in the library twice' });
+    const body = h('div', { class: 'dlg-body' });
+    dlg.append(body);
+    document.body.append(dlg);
+    dlg.addEventListener('close', () => dlg.remove());
+    dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+    const draw = () => {
+      const groups = findDuplicates(library().songs);
+      const use = songUse();
+      if (!groups.length) { dlg.close(); this.renderLeft(); toast('No more doubles. Your song library is clean.'); return; }
+      body.replaceChildren(
+        h('div', { class: 'dlg-head' }, h('div', { class: 'find-title' }, h('h2', { text: 'Songs that are in here twice' })),
+          h('button', { class: 'btn ghost icon', type: 'button', 'aria-label': 'Close', text: '✕', onclick: () => dlg.close() })),
+        h('p', { class: 'find-sub', text: 'For each song, keep the copy with the right words. The other copy is deleted, and any Schedule that used it switches to the one you keep. You can undo it.' }),
+        ...groups.map((g) => h('section', { class: 'sv-sec' },
+          h('h3', { text: g[0].title || 'Untitled song' }),
+          h('ul', { class: 'sv-list' }, ...g.map((sg) => {
+            const n = songSlides(sg).length;
+            const first = sg.text.split('\n').find((l) => l.trim() && !/^(verse|chorus|bridge|pre-chorus|tag|intro|ending)\b/i.test(l.trim())) || '';
+            return h('li', { class: 'sv-row' },
+              h('div', { class: 'sv-txt' }, h('b', { text: [sg.artist || sg.author || 'Singer not listed', `${n} slide${n === 1 ? '' : 's'}`].join(' · ') }),
+                h('small', { text: [usedText(use.get(sg.id)) || 'Not used yet', first ? `Starts: “${first.trim().slice(0, 48)}”` : ''].filter(Boolean).join(' · ') })),
+              h('button', { class: 'btn small primary', type: 'button', text: 'Keep this one', onclick: () => { this.mergeSongs(sg.id, g.filter((x) => x.id !== sg.id).map((x) => x.id)); draw(); } }));
+          })))),
+      );
+    };
+    draw();
+    dlg.showModal();
+  }
+
+  mergeSongs(keep, drop) {
+    const before = { lib: JSON.parse(JSON.stringify(library())), plan: JSON.parse(JSON.stringify(this.plan)), sched: JSON.parse(JSON.stringify(schedules())) };
+    const lib = library();
+    lib.songs = lib.songs.filter((x) => !drop.includes(x.id));
+    for (const it of this.plan.items) if (drop.includes(it.songId)) it.songId = keep;
+    for (const id of drop) repointSong(id, keep);
+    if (drop.includes(this.libSel)) this.libSel = keep;
+    this.saveLib(); this.save(); this.renderLeft(); this.renderSlides(); this.send();
+    toast(`Kept one copy and removed ${drop.length}.`, 'Undo', () => {
+      setLibrary(before.lib); setSchedules(before.sched); this.plan = cleanPlan(before.plan); this.save(); this.renderLeft(); this.renderSlides(); this.send();
+    });
   }
 
   newSong(title = '') {
@@ -861,7 +979,26 @@ export class Presenter {
           h('div', { class: 'ps-face is-timer' }, h('span', { class: 'ps-cd-title', text: cfg.title || 'Countdown' }), h('small', { text: cfg.time.mode === 'weekly' ? 'Every week' : cfg.time.mode === 'duration' ? 'Set length' : 'One date' }))),
         ...list.map((a, i) => h('div', { class: 'ps-card static' }, h('div', { class: 'ps-meta' }, h('span', { text: `Announcement ${i + 1}` })),
           h('div', { class: 'ps-face' }, h('b', { text: a.title || 'Picture' }), a.body ? h('small', { text: a.body }) : null)))),
-      sl.on ? null : h('p', { class: 'hint', text: 'Announcement slides are turned off, so only the countdown shows. Turn them on under Change the show → Slides.' }));
+      sl.on ? null : h('p', { class: 'hint', text: 'Announcement slides are turned off, so only the countdown shows. Turn them on under Change the show → Slides.' }),
+      this.autoNextBox(it));
+  }
+
+  // "At zero, go to the next item": on by default, with a switch to turn it off.
+  autoNextBox(it) {
+    const i = this.plan.items.findIndex((x) => x.id === it.id);
+    const nextIt = this.plan.items.slice(i + 1).find((x) => slidesFor(x).length);
+    const hint = h('p', { class: 'hint' });
+    const fill = () => {
+      hint.textContent = this.plan.autoNext === false
+        ? 'Off. At zero, the countdown stays on the screen until you press Next.'
+        : nextIt ? `At zero, “${itemTitle(nextIt).slice(0, 50)}” goes on the screen by itself. You can still press Next sooner.`
+          : 'There’s nothing after the timer in the Schedule yet, so nothing will change at zero.';
+    };
+    fill();
+    return h('div', { class: 'ps-note auto-next' },
+      h('label', { class: 'switch' }, h('span', { text: 'At zero, go to the next item by itself' }),
+        checkbox(this.plan.autoNext !== false, (on) => { this.plan.autoNext = on; this.save(); fill(); })),
+      hint);
   }
 
   // Slide cards in Pre-stage. The one on stage has a filled "On stage now" bar and a
@@ -1350,7 +1487,7 @@ export class Presenter {
     try { timer = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); } catch { /* none */ }
     // The Bible key stays on this computer. It doesn't go into backup files.
     const lib = { ...library(), settings: { ...library().settings, bibleKey: '', bibleList: [] } };
-    const data = { kind: 'jericho-backup', v: 2, saved: new Date().toISOString(), library: lib, plan: this.plan, timer, songLog: songLog(), media };
+    const data = { kind: 'jericho-backup', v: 2, saved: new Date().toISOString(), library: lib, plan: this.plan, timer, songLog: songLog(), schedules: schedules(), media };
     const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
     const church = (library().settings.church || '').replace(/[^\w -]+/g, '').trim().replace(/\s+/g, '-').slice(0, 30).toLowerCase();
     download(blob, `jericho-backup-${church ? church + '-' : ''}${today()}.json`);
@@ -1384,6 +1521,12 @@ export class Presenter {
         if (!(data.plan && data.plan.v >= 2) && !plan.items.some((x) => x.type === 'timer')) plan.items.unshift(timerItem());
         migratePlan(plan);
         this.plan = plan;
+        // Saved Schedules from the backup are added to the ones here (same name: the backup's wins).
+        if (data.schedules && typeof data.schedules === 'object') {
+          const cur = schedules();
+          const inc = Array.isArray(data.schedules.saved) ? data.schedules.saved : [];
+          setSchedules({ saved: [...inc, ...cur.saved.filter((x) => !inc.some((y) => String(y?.name || '').toLowerCase() === x.name.toLowerCase()))], weeks: cur.weeks.length ? cur.weeks : data.schedules.weeks });
+        }
         if (data.timer && typeof data.timer === 'object') {
           const cfg = sanitize(data.timer);
           try { localStorage.setItem(DRAFT_KEY, JSON.stringify(cfg)); } catch { /* full */ }
@@ -1415,6 +1558,34 @@ function download(blob, name) {
   const a = h('a', { href: URL.createObjectURL(blob), download: name });
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+
+// When each song was last used, and how often in the last 3 months, from the song use log.
+function songUse() {
+  const cut = new Date(); cut.setMonth(cut.getMonth() - 3);
+  const since = cut.toLocaleDateString('en-CA');
+  const m = new Map();
+  for (const x of songLog()) {
+    const r = m.get(x.id) || { last: '', recent: 0 };
+    if (x.d > r.last) r.last = x.d;
+    if (x.d >= since) r.recent++;
+    m.set(x.id, r);
+  }
+  return m;
+}
+
+function usedText(u) {
+  if (!u || !u.last) return '';
+  const d = new Date(u.last + 'T12:00');
+  return 'used ' + new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) }).format(d);
+}
+
+// Songs with the same name (ignoring case, punctuation, and things like "(Live)").
+function findDuplicates(songs) {
+  const key = (t) => String(t || '').toLowerCase().replace(/\((live|acoustic|radio version|studio|remastered)[^)]*\)/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  const m = new Map();
+  for (const sg of songs) { const k = key(sg.title); if (!k) continue; if (!m.has(k)) m.set(k, []); m.get(k).push(sg); }
+  return [...m.values()].filter((g) => g.length > 1);
 }
 
 // "Sunday, Dec 6": the next Sunday, or today if it's Sunday.
@@ -1469,6 +1640,8 @@ function svgIcon(name = 'screen') {
     live: ['M2 7h20v10H2z', 'M5 14h9'],
     play: ['M6 4l14 8-14 8z'],
     search: ['M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z', 'M21 21l-4.3-4.3'],
+    check: ['M9 11l3 3 8-8', 'M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9'],
+    folder: ['M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'],
     stage: ['M2 5h20v11H2z', 'M7 20h10', 'M6 9h8M6 12h5'],
     broadcast: ['M12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4z', 'M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4'],
   }[name] || [];
