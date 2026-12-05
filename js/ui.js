@@ -124,7 +124,7 @@ export function contrast(a, b) {
 }
 
 // The studio's logo: a picture when assets/studio-logo.png is there, small words when it isn't.
-export const STUDIO = { name: 'Third Heaven Studios', logo: 'assets/studio-logo.png', anim: ['assets/studio-logo-anim.webm', 'assets/studio-logo-anim.mp4'] };
+export const STUDIO = { name: 'Harry Buhrman (HB3)', logo: 'assets/studio-logo.png', anim: ['assets/studio-logo-anim.webm', 'assets/studio-logo-anim.mp4'] };
 export function fillStudioMark(el) {
   if (!el || el.dataset.filled) return el;
   el.dataset.filled = '1';

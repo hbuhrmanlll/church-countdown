@@ -6,6 +6,8 @@ const CACHE = 'kairos-' + VERSION;
 const FILES = [
     './',
     'assets/apple-touch-icon.png',
+    'assets/studio-logo.png',
+    'assets/studio-logo-anim.webm',
     'assets/icon-192.png',
     'assets/icon-512.png',
     'assets/icon-maskable-512.png',
