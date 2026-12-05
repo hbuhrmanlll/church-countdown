@@ -2,9 +2,10 @@
 // Used by both the editor preview and the full-screen display, so what you
 // see in the editor is what shows on the screen.
 
-import { FONTS, splitTime, weeklyTarget, animFrames } from './config.js?v=2.8.0';
-import { renderRich, listToText } from './richtext.js?v=2.8.0';
-import { SceneRunner, hexToRgb } from './scenes.js?v=2.8.0';
+import { FONTS, splitTime, weeklyTarget, animFrames } from './config.js?v=2.9.0';
+import { renderRich, listToText } from './richtext.js?v=2.9.0';
+import { mediaUrl } from './media.js?v=2.9.0';
+import { SceneRunner, hexToRgb } from './scenes.js?v=2.9.0';
 
 const el = (tag, cls) => { const e = document.createElement(tag); if (cls) e.className = cls; return e; };
 
@@ -122,7 +123,8 @@ export class Stage {
     this.annLabel = el('span', 'ann-label');
     this.annTime = el('span', 'ann-time');
     this.annBar.append(this.annLabel, this.annTime);
-    this.ann.append(this.annCard, this.annBar);
+    this.annFree = el('div', 'ann-free');
+    this.ann.append(this.annFree, this.annCard, this.annBar);
     root.append(this.ann);
     this.annIdx = -1;
     this.slidePreview = null; // editor: show this slide no matter the time
@@ -405,6 +407,28 @@ export class Stage {
     renderRich(b, listToText(s));
   }
 
+  // Pictures placed anywhere on the slide. x and y are the middle of the picture.
+  fillFree(s) {
+    const box = this.annFree;
+    box.textContent = '';
+    (s.pics || []).forEach((q, i) => {
+      const img = document.createElement('img');
+      img.className = 'ann-free-pic';
+      img.alt = '';
+      img.draggable = false;
+      img.dataset.i = String(i);
+      this.placeFree(img, q);
+      box.append(img);
+      mediaUrl(q.id).then((u) => { if (u) img.src = u; else img.remove(); });
+    });
+  }
+
+  placeFree(img, q) {
+    img.style.left = q.x + '%';
+    img.style.top = q.y + '%';
+    img.style.width = q.w + '%';
+  }
+
   // Long words shrink until the whole slide fits on the screen.
   fitSlide() {
     const card = this.annCard;
@@ -435,6 +459,7 @@ export class Stage {
       const swap = () => {
         this.annTitle.textContent = s.title;
         this.fillBody(s);
+        this.fillFree(s);
         this.annTitle.hidden = !s.title;
         this.annBody.hidden = !s.body;
         this.annCard.classList.toggle('empty', !s.title && !s.body);
@@ -442,6 +467,7 @@ export class Stage {
         this.applyBg(s.bg ? { ...this.cfg.bg, ...s.bg } : this.cfg.bg, !first && !reduced);
         if (!first && !reduced && this.annCard.animate) {
           this.annCard.animate(animFrames(s.anim || sl.anim, 'translate(-50%, -50%)'), { duration: 800, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' });
+          this.annFree.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 700, easing: 'ease-out', fill: 'backwards' });
         }
       };
       clearTimeout(this.swapT);
@@ -449,7 +475,8 @@ export class Stage {
       else {
         // The old slide fades away, then the new one comes in.
         this.annCard.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, easing: 'ease-in', fill: 'forwards' });
-        this.swapT = setTimeout(() => { this.annCard.getAnimations().forEach((a) => a.cancel()); swap(); }, 250);
+        this.annFree.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, easing: 'ease-in', fill: 'forwards' });
+        this.swapT = setTimeout(() => { this.annCard.getAnimations().forEach((a) => a.cancel()); this.annFree.getAnimations().forEach((a) => a.cancel()); swap(); }, 250);
       }
     }
     const p = splitTime(this.slidePreview != null && left <= 0 ? this.previewLeft() * 4 : left);

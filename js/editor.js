@@ -2,14 +2,15 @@
 import {
   FONTS, SCENE_LIST, PALETTES, LIMITS, WEEKDAYS, APP_VERSION,
   defaultText, sanitize, encodeConfig, localTimeZone, weeklyTarget, ANIMS,
-} from './config.js?v=2.8.0';
-import { Stage, Clock, unlockAudio, playChime } from './render.js?v=2.8.0';
-import { renderStill, hexToRgb } from './scenes.js?v=2.8.0';
-import { mediaPicker, chooseFile } from './mediaui.js?v=2.8.0';
-import { TEMPLATES } from './templates.js?v=2.8.0';
-import qrcode from './vendor/qrcode.js?v=2.8.0';
-import { richToolbar, migrateList, plainText } from './richtext.js?v=2.8.0';
-import { h, group, rangeRow, colorRow, selectRow, seg, segRow, switchRow, textRow, row, contrast, sortable } from './ui.js?v=2.8.0';
+} from './config.js?v=2.9.0';
+import { Stage, Clock, unlockAudio, playChime } from './render.js?v=2.9.0';
+import { renderStill, hexToRgb } from './scenes.js?v=2.9.0';
+import { mediaPicker, chooseFile } from './mediaui.js?v=2.9.0';
+import { mediaUrl } from './media.js?v=2.9.0';
+import { TEMPLATES } from './templates.js?v=2.9.0';
+import qrcode from './vendor/qrcode.js?v=2.9.0';
+import { richToolbar, migrateList, plainText } from './richtext.js?v=2.9.0';
+import { h, group, rangeRow, colorRow, selectRow, seg, segRow, switchRow, textRow, row, contrast, sortable } from './ui.js?v=2.9.0';
 
 const DRAFT_KEY = 'kairos.draft.v1';
 const $ = (id) => document.getElementById(id);
@@ -343,6 +344,16 @@ export class Editor {
     const gv = document.querySelector('.guide.v'), gh = document.querySelector('.guide.h');
     let drag = null;
     root.addEventListener('pointerdown', (e) => {
+      const pic = e.target.closest('.ann-free-pic');
+      const slide = this.tab === 'slides' && this.cfg.slides.list[this.slideSel];
+      if (pic && slide && slide.pics && slide.pics[pic.dataset.i]) {
+        e.preventDefault();
+        const q = slide.pics[pic.dataset.i];
+        drag = { pic: q, rect: root.getBoundingClientRect(), sx: e.clientX, sy: e.clientY, ox: q.x, oy: q.y, moved: false, el: pic };
+        pic.setPointerCapture(e.pointerId);
+        pic.classList.add('dragging');
+        return;
+      }
       const layer = e.target.closest('.layer');
       if (!layer || layer.classList.contains('hidden')) return;
       e.preventDefault();
@@ -360,6 +371,13 @@ export class Editor {
       const dy = (e.clientY - drag.sy) / drag.rect.height * 100;
       if (!drag.moved && Math.hypot(dx, dy) < 0.4) return;
       drag.moved = true;
+      if (drag.pic) {
+        const q = drag.pic;
+        q.x = Math.round(Math.max(0, Math.min(100, drag.ox + dx)) * 10) / 10;
+        q.y = Math.round(Math.max(0, Math.min(100, drag.oy + dy)) * 10) / 10;
+        this.stage.placeFree(drag.el, q);
+        return;
+      }
       const obj = this.selObj();
       let x = drag.ox + dx, y = drag.oy + dy;
       const snapX = obj.align === 'left' || obj.align === 'right' ? false : Math.abs(x - 50) < 1.6;
@@ -377,6 +395,7 @@ export class Editor {
       if (!drag) return;
       drag.el.classList.remove('dragging');
       if (drag.moved) this.commit(true, false);
+      if (drag.pic) { drag = null; return; }
       gv.classList.remove('on'); gh.classList.remove('on');
       drag = null;
     };
@@ -718,6 +737,10 @@ export class Editor {
         h('summary', {}, h('span', { text: 'Background and animation' }), h('small', { text: s.bg ? 'This slide has its own background' : 'Same as the rest' })),
         this.slideLook(s));
       look.addEventListener('toggle', () => { this.slideLookOpen = look.open; });
+      const pics = h('details', { class: 'more inner', open: this.slidePicsOpen ?? !!(s.pics && s.pics.length) },
+        h('summary', {}, h('span', { text: 'Pictures you place anywhere' }), h('small', { text: s.pics && s.pics.length ? `${s.pics.length} on this slide` : 'None' })),
+        this.slidePics(s));
+      pics.addEventListener('toggle', () => { this.slidePicsOpen = pics.open; });
       list.append(h('div', { class: 'slide-item on' },
         h('div', { class: 'slide-head', title: 'Click to close this slide, or drag to move it', onclick: (e) => { if (!e.target.closest('.btn')) close(); } },
           h('span', { class: 'drag-grip', 'aria-hidden': 'true', title: 'Drag to move', text: '⠿' }), h('span', { class: 'slide-num', text: String(i + 1) }),
@@ -733,6 +756,7 @@ export class Editor {
         h('p', { class: 'hint rt-hint', text: 'Select words and press B or I. Put your cursor on a line (or select a few) and press Bullet or Number. Lines without one stay plain.' }),
         fitNote, this.slideFormat(s),
         this.slideTime(s),
+        pics,
         look,
       ));
     });
@@ -849,6 +873,37 @@ export class Editor {
       selectRow('Font', { options: [{ group: 'Default', items: [{ value: '', label: 'Easy to read (default)' }] }, ...fontOptions], get: () => s.bfont || '', set: set('bfont') }),
       segRow('Size', { options: [{ value: 's', label: 'Smaller' }, { value: 'm', label: 'Normal' }, { value: 'l', label: 'Bigger' }], get: () => s.bsize || 'm', set: set('bsize') }),
       switchRow('All details bold', { get: () => !!s.bbold, set: set('bbold') }));
+  }
+
+  // Pictures that sit anywhere on the slide. Drag them on the preview to move them.
+  slidePics(s) {
+    if (!Array.isArray(s.pics)) s.pics = [];
+    const box = h('div', { class: 'free-pics' });
+    s.pics.forEach((q, i) => {
+      const thumb = h('span', { class: 'thumb' });
+      mediaUrl(q.id).then((u) => { if (u) thumb.append(h('img', { src: u, alt: '' })); });
+      box.append(h('div', { class: 'free-pic-row' }, thumb,
+        rangeRow('Size', { min: 5, max: 90, step: 1, get: () => q.w, set: (v, f) => { q.w = v; this.commit(f); }, fmt: (v) => v + '% wide' }),
+        h('button', { class: 'btn small ghost danger', type: 'button', text: 'Remove', 'aria-label': `Remove picture ${i + 1}`, onclick: () => { s.pics.splice(i, 1); this.commit(true, true); } })));
+    });
+    const room = LIMITS.maxSlidePics - s.pics.length;
+    let picker = null;
+    const add = h('button', { class: 'btn small', type: 'button', text: '+ Add a picture', disabled: room <= 0, onclick: () => {
+      if (picker) { picker.remove(); picker = null; return; }
+      picker = mediaPicker({ kinds: ['image'], get: () => '', set: (id) => {
+        if (!id) return;
+        // New pictures start in the top right, away from the words. Drag them where you want.
+        s.pics.push({ id, x: 80, y: 24, w: 22 });
+        this.slidePicsOpen = true;
+        this.commit(true, true);
+      } });
+      add.after(picker);
+    } });
+    box.append(h('div', { class: 'btn-row' }, add),
+      h('p', { class: 'hint', text: s.pics.length
+        ? 'Drag a picture on the preview to put it where you want. It stays in the same spot on any screen size.'
+        : `Add up to ${LIMITS.maxSlidePics} pictures. Then drag them on the preview to place them. To put a picture between lines of text instead, use the Picture button above Details.` }));
+    return box;
   }
 
   // How long one slide stays up. Off means it uses the main time.

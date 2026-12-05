@@ -2,7 +2,7 @@
 // Everything that comes from a link is treated as untrusted and rebuilt from
 // known-good values. Nothing from a link is ever inserted as HTML.
 
-export const APP_VERSION = '2.8.0';
+export const APP_VERSION = '2.9.0';
 
 export const FONTS = {
   outfit: { name: 'Outfit', css: "'Outfit', system-ui, sans-serif", weights: [300, 400, 500, 600, 700, 800] },
@@ -89,6 +89,7 @@ export const LIMITS = {
   maxSlides: 20,
   maxSlideTitle: 1000,
   maxSlideBody: 3000,
+  maxSlidePics: 6,
   maxTextLen: 240,
   maxLabelLen: 24,
   maxTitleLen: 80,
@@ -305,6 +306,10 @@ export function sanitize(input) {
       bfont: x.bfont ? oneOf(x.bfont, ENUMS.fonts, '') : '',
       bsize: oneOf(x.bsize, ['s', 'm', 'l'], 'm'),
       bbold: bool(x.bbold, false),
+      // Pictures placed anywhere on the slide: middle point (x, y) and width, all in % of the screen.
+      pics: Array.isArray(x.pics) ? x.pics.slice(0, LIMITS.maxSlidePics).filter(isObj).map((q) => ({
+        id: mediaId(q.id), x: Math.round(num(q.x, 50, 0, 100) * 10) / 10, y: Math.round(num(q.y, 50, 0, 100) * 10) / 10, w: Math.round(num(q.w, 25, 5, 90)),
+      })).filter((q) => q.id) : [],
     }))
     : ds.list;
   const timerFont = oneOf(tm.font, ENUMS.fonts, d.timer.font);
