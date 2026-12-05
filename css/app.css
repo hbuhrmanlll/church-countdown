@@ -143,6 +143,20 @@ kbd { font: 600 11px/1 var(--ui); padding: 3px 5px; border-radius: 4px; backgrou
 .group:last-child { border-bottom: 0; margin-bottom: 0; }
 .group > h3 { margin: 0 0 4px; font: 600 16px/1.3 var(--ui); }
 .group > .hint { margin: 0 0 12px; }
+/* "How it plays": numbered steps, so the order reads without relying on color */
+.play-steps { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 10px; }
+.play-step { display: grid; grid-template-columns: 28px 1fr; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+.play-step b { display: block; font-size: 14px; }
+.play-step p { margin: 3px 0 0; color: var(--muted); font-size: 13px; line-height: 1.45; }
+.play-num { width: 26px; height: 26px; border-radius: 999px; display: grid; place-items: center; border: 1.5px solid var(--gold); color: var(--gold); font-weight: 700; font-size: 13px; }
+.loop-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+.loop-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 4px 10px 4px 6px; border: 1px solid var(--line); border-radius: 999px; font-size: 12.5px; background: var(--surface); }
+.loop-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 140px; }
+.loop-chip b { min-width: 20px; height: 20px; padding: 0 4px; border-radius: 999px; display: grid; place-items: center; background: rgba(255,255,255,.08); font-size: 11.5px; }
+.loop-chip.is-clock { border-color: var(--gold); border-style: solid; font-weight: 600; }
+.loop-chip.is-again { border-style: dashed; color: var(--muted); }
+.loop-arrow { color: var(--muted); font-size: 13px; }
+.sub-head { margin: 6px 0 10px; font: 600 14px/1.3 var(--ui); }
 .hint { color: var(--muted); font-size: 13px; line-height: 1.45; }
 .row { display: grid; grid-template-columns: 112px minmax(0, 1fr); align-items: center; gap: 10px; margin: 10px 0; }
 .row > label, .row > .lab { color: var(--muted); font-size: 13px; }
