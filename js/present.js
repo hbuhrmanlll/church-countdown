@@ -1,25 +1,25 @@
 // Worship mode control screen ("Run the service"): the Schedule on the left,
 // Pre-stage in the middle (get an item ready, click a slide to show it), and
 // On stage on the right (exactly what the projector shows, with Next and Back).
-import { h, selectRow, segRow, switchRow, rangeRow, studioMark, sortable } from './ui.js?v=2.13.0';
-import { FONTS, PALETTES, ANIMS, sanitize } from './config.js?v=2.13.0';
-import { sceneGroups, loadDraft } from './editor.js?v=2.13.0';
-import { mediaPicker } from './mediaui.js?v=2.13.0';
-import { richToolbar, migrateList, plainText } from './richtext.js?v=2.13.0';
-import { mediaUrl, mediaInfo, exportMedia, importMedia, formatSize, cleanGroups } from './media.js?v=2.13.0';
-import { openSlideImport } from './slideimport.js?v=2.13.0';
-import { reguess, guessParts } from './songparts.js?v=2.13.0';
-import { Stage, Clock, unlockAudio, playChime } from './render.js?v=2.13.0';
+import { h, selectRow, segRow, switchRow, rangeRow, studioMark, sortable } from './ui.js?v=2.13.1';
+import { FONTS, PALETTES, ANIMS, sanitize } from './config.js?v=2.13.1';
+import { sceneGroups, loadDraft } from './editor.js?v=2.13.1';
+import { mediaPicker } from './mediaui.js?v=2.13.1';
+import { richToolbar, migrateList, plainText } from './richtext.js?v=2.13.1';
+import { mediaUrl, mediaInfo, exportMedia, importMedia, formatSize, cleanGroups } from './media.js?v=2.13.1';
+import { openSlideImport } from './slideimport.js?v=2.13.1';
+import { reguess, guessParts } from './songparts.js?v=2.13.1';
+import { Stage, Clock, unlockAudio, playChime } from './render.js?v=2.13.1';
 import {
   CHANNEL, PLAN_LIMITS, LIB_LIMITS, LiveView, slidesFor, loadPlan, savePlan, cleanPlan, itemId, lookFor, timerItem, replaceSlideText,
   library, setLibrary, saveLibrary, songById, songFor, itemTitle, isVideoItem, youtubeId, youtubeStart, songSlides, cleanSong, cleanLibrary, migratePlan, parsePasted,
-} from './live.js?v=2.13.0';
-import { logSongUse, songReport, reportCsv, songLog, mergeSongLog, today } from './songlog.js?v=2.13.0';
-import { openFindSong } from './findsong.js?v=2.13.0';
-import { openSchedules, openCheck } from './sunday.js?v=2.13.0';
-import { keepWeek, savedDeckIds, repointSong, schedules, setSchedules } from './schedules.js?v=2.13.0';
-import { openHelp, startTour, tourDone, keysList } from './help.js?v=2.13.0';
-import { FREE_VERSIONS, parseRef, refLabel, getVerses, listKeyBibles, errorText } from './bible.js?v=2.13.0';
+} from './live.js?v=2.13.1';
+import { logSongUse, songReport, reportCsv, songLog, mergeSongLog, today } from './songlog.js?v=2.13.1';
+import { openFindSong } from './findsong.js?v=2.13.1';
+import { openSchedules, openCheck } from './sunday.js?v=2.13.1';
+import { keepWeek, savedDeckIds, repointSong, schedules, setSchedules } from './schedules.js?v=2.13.1';
+import { openHelp, startTour, tourDone, keysList } from './help.js?v=2.13.1';
+import { FREE_VERSIONS, parseRef, refLabel, getVerses, listKeyBibles, errorText } from './bible.js?v=2.13.1';
 
 const toast = (text, action, onAction) => window.dispatchEvent(new CustomEvent('kairos:toast', { detail: { text, action, onAction } }));
 const DRAFT_KEY = 'kairos.draft.v1';
@@ -973,6 +973,43 @@ export class Presenter {
     if (it.id === this.live.itemId) this.followLive();
   }
 
+  // The item's name at the top of Pre-stage. Press Rename (or double-click the name) to change it.
+  titleEl(it) {
+    const canRename = it.type !== 'timer' && !(it.type === 'song' && !songFor(it));
+    const h1 = h('h1', { text: itemTitle(it), title: canRename ? 'Double-click to rename' : undefined });
+    if (!canRename) return h1;
+    const wrap = h('div', { class: 'ps-name' }, h1);
+    const start = () => {
+      const song = it.type === 'song' ? songFor(it) : null;
+      const input = h('input', { class: 'input ps-rename', type: 'text', maxlength: song ? LIB_LIMITS.title : PLAN_LIMITS.title, value: song ? song.title : (it.title || itemTitle(it)), 'aria-label': 'New name' });
+      let done = false;
+      const finish = (save) => {
+        if (done) return;
+        done = true;
+        if (save) {
+          const v = input.value.trim();
+          if (song) { if (v) { song.title = v; this.saveLib(); } }
+          else it.title = v;
+          this.save();
+          if (this.live.itemId === it.id) this.send(); else this.updateNext();
+          toast(song ? 'Renamed. The song’s title slide uses the new name too.' : v ? 'Renamed.' : 'Name cleared, so it uses the standard name.');
+        }
+        this.renderPlan();
+        this.renderSlides();
+      };
+      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); finish(true); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); } });
+      input.addEventListener('blur', () => finish(true));
+      wrap.replaceChildren(input,
+        h('button', { class: 'btn small primary', type: 'button', text: 'Save', onmousedown: (e) => e.preventDefault(), onclick: () => finish(true) }),
+        h('button', { class: 'btn small ghost', type: 'button', text: 'Cancel', onmousedown: (e) => e.preventDefault(), onclick: () => finish(false) }));
+      input.focus();
+      input.select();
+    };
+    h1.addEventListener('dblclick', start);
+    wrap.append(h('button', { class: 'btn small ghost rename-btn', type: 'button', text: '✎ Rename', 'aria-label': 'Rename this item', onclick: start }));
+    return wrap;
+  }
+
   // The top of Pre-stage: what this is, and buttons for it. It stays put while the slides scroll.
   psHead(it) {
     const song = songFor(it);
@@ -983,7 +1020,7 @@ export class Presenter {
       h('div', { class: 'ps-title-row' },
         h('div', { class: 'ps-title' },
           h('div', { class: 'ps-kicker' }, h('span', { class: 'ps-pill', text: 'Pre-stage' }), h('span', { text: it.type === 'timer' ? KIND.timer : `${KIND[it.type] || 'Words'} · ${n} slide${n === 1 ? '' : 's'}` })),
-          h('h1', { text: itemTitle(it) })),
+          this.titleEl(it)),
         ['song', 'text', 'verse'].includes(it.type) ? h('button', { class: 'btn small', type: 'button', 'aria-expanded': String(this.showBg), text: 'Background', onclick: () => { this.showBg = !this.showBg; this.renderSlides(); } }) : null,
         it.type === 'song' && song ? h('button', { class: 'btn small', type: 'button', text: 'Edit whole song', onclick: () => { this.editSong = song.id; this.quick = null; this.renderSlides(); } }) : null,
         it.type === 'text' ? h('button', { class: 'btn small', type: 'button', text: 'Edit words', onclick: () => { this.editing = it.id; this.renderSlides(); } }) : null,

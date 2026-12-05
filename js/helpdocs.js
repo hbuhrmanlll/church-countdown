@@ -110,6 +110,7 @@ export const TOPICS = [
       '• Right: On stage, exactly what the projector shows, with Back and Next and the Up next preview.'] },
   { a: 2, t: 'The Schedule', k: 'service order plan items add remove reorder drag',
     x: ['The Schedule is your service in order. Add items with the buttons at the bottom: + Song, + Verse, + Words, + Slides, + Video, and + Timer.',
+      'To rename an item, click it, then press ✎ Rename next to its name in Pre-stage (or double-click the name). Press Enter to save. Clear the name to go back to the standard one. Renaming a song changes it in your Song library and on its title slide too.',
       'Drag an item by its ⠿ dots to move it. A gold line shows where it will land. The arrows still work too.',
       'The item on stage has an “On stage” tag. The next one has a dashed “Up next →” tag.'] },
   { a: 2, t: 'Pre-stage', k: 'prepare get ready middle preview slides click',
