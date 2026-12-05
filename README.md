@@ -112,7 +112,7 @@ To run it on your own computer, serve the folder with any static web server (for
 
 ## Credits and licenses
 
-Made by Third Heaven Studios. Code: MIT License (see `LICENSE`).
+Made by Harry Buhrman (HB3). Code: MIT License (see `LICENSE`).
 
 Fonts (all SIL Open Font License 1.1, files from Fontsource): Outfit, Montserrat, Space Grotesk, Oswald, Bebas Neue, Fraunces, Playfair Display, Cormorant Garamond, DM Serif Display, Great Vibes, Figtree. License texts are in `fonts/licenses/`.
 
