@@ -177,6 +177,8 @@ export const TOPICS = [
   { a: 5, t: 'Videos in the Schedule', k: 'video youtube file mp4 webm play pause start over',
     x: ['Press + Video. Pick a saved video file, or paste a YouTube link.',
       'Press Play on screen to show it. Pause and Start over are right there, and P plays or pauses.',
+      'While it plays, drag the slider to move to any spot, or use ⟲ 10 sec, 10 sec ⟳, and Last 10 sec. The projector jumps right away.',
+      'Start at sets where the video begins, like 1:30. Play and Start over begin there. For YouTube, a link with ?t=90 sets it too.',
       'A saved video file is the safest choice for Sunday morning. YouTube needs internet, may show an ad, and some videos can only play on YouTube itself.'] },
   { a: 5, t: 'YouTube without ads (YouTube Premium)', k: 'youtube premium ads ad free sign in installed app',
     x: ['Jericho uses YouTube’s regular player. If you pay for YouTube Premium, sign in to YouTube in the same browser Jericho runs in (for the installed app, that’s the browser you installed it from, like Chrome or Edge). Then Premium usually skips the ads.',
