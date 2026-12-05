@@ -641,7 +641,19 @@ export class Editor {
       pane.append(h('p', { class: 'hint', text: 'Turn this on to add announcements, like events, welcome words, or giving info.' }));
       return;
     }
-    pane.append(this.howItPlays());
+    // How it plays folds up so a long list of slides is quick to reach. It stays the way you left it.
+    const how = this.howItPlays();
+    how.querySelector(':scope > h3')?.remove();
+    const loop = (sl.clock ? sl.secs : 0) + sl.list.reduce((a, x) => a + (x.secs || sl.secs), 0);
+    const loopTxt = loop >= 60 ? `${Math.floor(loop / 60)} min${loop % 60 ? ` ${loop % 60} sec` : ''}` : `${loop} sec`;
+    let howOpen = false;
+    try { howOpen = localStorage.getItem('jericho.howOpen') === '1'; } catch { /* fine */ }
+    const howBox = h('details', { class: 'more how-more', open: howOpen },
+      h('summary', {}, h('span', { text: 'How it plays' }),
+        h('small', { text: `${sl.list.length} slide${sl.list.length === 1 ? '' : 's'}, ${sl.secs} sec each, around once in ${loopTxt}. Timing and small timer settings are in here.` })),
+      how);
+    howBox.addEventListener('toggle', () => { try { localStorage.setItem('jericho.howOpen', howBox.open ? '1' : '0'); } catch { /* fine */ } });
+    pane.append(howBox);
 
     const list = h('div', { class: 'slide-list' });
     sortable(list, { items: '.slide-row, .slide-item', handle: '.slide-row, .slide-head', onMove: (from, to) => {
@@ -784,7 +796,14 @@ export class Editor {
     const items = [];
     if (sl.clock) items.push(chip('⏱', 'Big countdown', 'is-clock'));
     const short = (t) => (t.length > 28 ? t.slice(0, 27) + '…' : t);
-    sl.list.forEach((x, i) => items.push(chip(String(i + 1), short(x.title || (x.bg && x.bg.scene === 'photo' ? 'Picture' : 'Slide ' + (i + 1))) + (x.secs ? ` · ${x.secs}s` : ''))));
+    // With lots of slides, the loop shows just the numbers so it stays short.
+    const many = sl.list.length > 6;
+    sl.list.forEach((x, i) => {
+      const name = x.title || (x.bg && x.bg.scene === 'photo' ? 'Picture' : 'Slide ' + (i + 1));
+      const c = chip(String(i + 1), many ? (x.secs ? `${x.secs}s` : '') : short(name) + (x.secs ? ` · ${x.secs}s` : ''));
+      c.title = name;
+      items.push(c);
+    });
     items.forEach((c, i) => { if (i) chips.append(arrow()); chips.append(c); });
     if (items.length > 1) chips.append(arrow(), chip('↻', 'starts over', 'is-again'));
     const steps = sl.list.length + (sl.clock ? 1 : 0);
