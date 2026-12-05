@@ -1039,3 +1039,10 @@ button.ps-face:active { transform: scale(.985); }
 .lib-tools .lib-sort { width: auto; flex: 0 1 auto; max-width: 70%; padding: 6px 10px; font-size: 13px; min-height: 34px; }
 .dup-btn { width: 100%; justify-content: flex-start; gap: 8px; margin-bottom: 8px; border-color: var(--gold); }
 .dup-btn span:first-child { width: 20px; height: 20px; border-radius: 999px; display: grid; place-items: center; background: var(--gold); color: #1a1405; font-weight: 800; font-size: 12px; flex: none; }
+
+/* Fix an announcement right in Pre-stage */
+.ps-edit { min-height: 28px; padding: 3px 10px; font-size: 12px; }
+.ann-edit { display: grid; gap: 8px; max-width: 760px; padding: 16px; border: 2px solid var(--gold); border-radius: 12px; background: var(--surface); }
+.ann-edit-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ann-edit-head h2 { margin: 0; font-size: 18px; }
+.ann-edit .row { margin: 4px 0; }

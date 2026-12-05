@@ -2,9 +2,9 @@
 // song, check the words, and turn them into slides. No account or key needed.
 // The words come from recordings, so they can have extra repeats and no
 // Verse or Chorus labels. The editor step lets you fix that before saving.
-import { h } from './ui.js?v=2.6.0';
-import { cleanSong, songSlides, LIB_LIMITS } from './live.js?v=2.6.0';
-import { guessParts, readParts, writeParts, reguess, PART_NAMES } from './songparts.js?v=2.6.0';
+import { h } from './ui.js?v=2.7.0';
+import { cleanSong, songSlides, LIB_LIMITS } from './live.js?v=2.7.0';
+import { guessParts, readParts, writeParts, reguess, PART_NAMES } from './songparts.js?v=2.7.0';
 
 const API = 'https://lrclib.net/api/search';
 const norm = (s) => String(s || '').toLowerCase().replace(/\(.*?\)|\[.*?\]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();

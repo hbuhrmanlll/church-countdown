@@ -1,9 +1,9 @@
 // Starts the app: picks editor or display from the link, and wires shared bits.
-import { APP_VERSION, decodeConfig, encodeConfig } from './config.js?v=2.6.0';
-import { Stage, Clock, unlockAudio, audioReady, playChime } from './render.js?v=2.6.0';
-import { Editor, loadDraft } from './editor.js?v=2.6.0';
-import { TEMPLATES } from './templates.js?v=2.6.0';
-import { STUDIO, fillStudioMark } from './ui.js?v=2.6.0';
+import { APP_VERSION, decodeConfig, encodeConfig, sanitize } from './config.js?v=2.7.0';
+import { Stage, Clock, unlockAudio, audioReady, playChime } from './render.js?v=2.7.0';
+import { Editor, loadDraft } from './editor.js?v=2.7.0';
+import { TEMPLATES } from './templates.js?v=2.7.0';
+import { STUDIO, fillStudioMark } from './ui.js?v=2.7.0';
 
 const $ = (id) => document.getElementById(id);
 let editor = null;
@@ -239,7 +239,7 @@ async function route() {
   const hash = location.hash.slice(1);
   // Worship mode: the control screen and the projector window.
   if (hash === 'lower') {
-    const { LowerThird } = await import('./lowerthird.js?v=2.6.0');
+    const { LowerThird } = await import('./lowerthird.js?v=2.7.0');
     if (display) { display.destroy(); display = null; $('display').hidden = true; }
     if (editor) { $('editor').hidden = true; editor.stage.stop(); }
     if (presenter) presenter.hide();
@@ -250,7 +250,7 @@ async function route() {
   }
   $('lowerView').hidden = true;
   if (hash === 'stage') {
-    const { StageScreen } = await import('./stagescreen.js?v=2.6.0');
+    const { StageScreen } = await import('./stagescreen.js?v=2.7.0');
     if (display) { display.destroy(); display = null; $('display').hidden = true; }
     if (editor) { $('editor').hidden = true; editor.stage.stop(); }
     if (presenter) presenter.hide();
@@ -261,7 +261,7 @@ async function route() {
   }
   $('stageView').hidden = true;
   if (hash === 'worship' || hash === 'output') {
-    const { Presenter, Projector } = await import('./present.js?v=2.6.0');
+    const { Presenter, Projector } = await import('./present.js?v=2.7.0');
     if (display) { display.destroy(); display = null; $('display').hidden = true; }
     if (editor) { $('editor').hidden = true; editor.stage.stop(); }
     $('errorView').hidden = true;
@@ -360,6 +360,17 @@ window.addEventListener('kairos:draft-restored', (e) => {
   editor.cfg = e.detail;
   editor.clock.reset();
   editor.commit(true, true);
+});
+// The show was changed from Worship (or another window): keep the Timer & Announcements screen in step.
+const takeDraft = (cfg) => {
+  if (!editor || !cfg) return;
+  editor.cfg = cfg;
+  editor.commit(true, true);
+};
+window.addEventListener('kairos:draft-changed', (e) => takeDraft(e.detail));
+window.addEventListener('storage', (e) => {
+  if (e.key !== 'kairos.draft.v1' || !e.newValue || !editor) return;
+  try { const cfg = sanitize(JSON.parse(e.newValue)); if (JSON.stringify(cfg) !== JSON.stringify(editor.cfg)) takeDraft(cfg); } catch { /* bad data: ignore */ }
 });
 // Wait for fonts so digit widths measure right, but never block more than a moment.
 const fontsLoaded = document.fonts ? Promise.all([...document.fonts].map((f) => f.load().catch(() => null))) : Promise.resolve();
