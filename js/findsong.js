@@ -2,8 +2,9 @@
 // song, check the words, and turn them into slides. No account or key needed.
 // The words come from recordings, so they can have extra repeats and no
 // Verse or Chorus labels. The editor step lets you fix that before saving.
-import { h } from './ui.js?v=2.1.0';
-import { cleanSong, songSlides, LIB_LIMITS } from './live.js?v=2.1.0';
+import { h } from './ui.js?v=2.2.0';
+import { cleanSong, songSlides, LIB_LIMITS } from './live.js?v=2.2.0';
+import { guessParts, readParts, writeParts, reguess, PART_NAMES } from './songparts.js?v=2.2.0';
 
 const API = 'https://lrclib.net/api/search';
 const norm = (s) => String(s || '').toLowerCase().replace(/\(.*?\)|\[.*?\]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
@@ -111,7 +112,9 @@ export function openFindSong(opts) {
 
   // Step 3: name, artist, lines per slide, background, then save.
   function stepEdit(r) {
-    const song = cleanSong({ title: r.title, artist: r.artist, text: r.lyrics, lines: 2, titleSlide: true });
+    // Online lyrics have no Verse or Chorus labels. Guess them, and let people fix the guess.
+    const guessed = guessParts(r.lyrics);
+    const song = cleanSong({ title: r.title, artist: r.artist, text: guessed.text, lines: 2, titleSlide: true });
     const preview = h('div', { class: 'sg-preview' });
     const count = h('b', { class: 'sg-count' });
     const redraw = () => {
@@ -126,7 +129,23 @@ export function openFindSong(opts) {
     };
     const words = h('textarea', { class: 'input lyrics', rows: 10, maxlength: LIB_LIMITS.text, 'aria-label': 'Words' });
     words.value = song.text;
-    words.addEventListener('input', () => { song.text = words.value; redraw(); });
+    const partsBox = h('div', { class: 'parts-list', role: 'list', 'aria-label': 'Song parts' });
+    const drawParts = () => {
+      const parts = readParts(song.text);
+      partsBox.replaceChildren(...parts.map((p, i) => {
+        const names = PART_NAMES.includes(p.label) || !p.label ? PART_NAMES : [p.label, ...PART_NAMES];
+        const sel = h('select', { class: 'input part-sel', 'aria-label': `Label for part ${i + 1}, which starts “${p.lines[0].slice(0, 40)}”` },
+          h('option', { value: '', text: 'No label' }), ...names.map((nm) => h('option', { value: nm, text: nm })));
+        sel.value = p.label;
+        sel.addEventListener('change', () => { parts[i].label = sel.value; song.text = writeParts(parts); words.value = song.text; redraw(); });
+        return h('div', { class: 'part-row', role: 'listitem' }, sel,
+          h('span', { class: 'part-first', text: p.lines[0] }),
+          h('small', { class: 'part-n', text: `${p.lines.length} line${p.lines.length === 1 ? '' : 's'}` }));
+      }));
+    };
+    let partsT;
+    words.addEventListener('input', () => { song.text = words.value; redraw(); clearTimeout(partsT); partsT = setTimeout(drawParts, 400); });
+    const regBtn = h('button', { class: 'btn small', type: 'button', text: 'Guess the parts again', onclick: () => { song.text = reguess(song.text); words.value = song.text; drawParts(); redraw(); } });
     const lines = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Lines on each slide' },
       ...[2, 3, 4].map((n) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(song.lines === n), text: String(n),
         onclick: (e) => { song.lines = n; lines.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b === e.currentTarget))); redraw(); } })));
@@ -143,8 +162,11 @@ export function openFindSong(opts) {
         h('div', { class: 'sg-left' },
           field('Song name', 'title', LIB_LIMITS.title, 'Song name'),
           h('div', { class: 'pair' }, field('Artist', 'artist', LIB_LIMITS.meta, 'Who sings it'), field('CCLI song #', 'ccli', 20, 'Optional')),
-          h('label', { class: 'row stack' }, h('span', { class: 'lab', text: 'Words (a blank line starts a new part)' }), words),
-          h('p', { class: 'hint', text: 'Tip: type Verse 1, Chorus, or Bridge on its own line above a part. Those become the Jump to buttons when you run the service.' })),
+          h('div', { class: 'parts-box' },
+            h('div', { class: 'parts-head' }, h('span', { class: 'lab', text: 'Song parts' }), regBtn),
+            h('p', { class: 'hint', text: guessed.changed ? 'Jericho guessed these from the pattern: the part that repeats is the Chorus, and a new part late in the song is the Bridge. Change any that are wrong.' : 'Pick a label for each part. They become the Jump to buttons when you run the service.' }),
+            partsBox),
+          h('label', { class: 'row stack' }, h('span', { class: 'lab', text: 'Words (a blank line starts a new part)' }), words)),
         h('div', { class: 'sg-right' },
           h('div', { class: 'row' }, h('span', { class: 'lab', text: 'Lines per slide' }), lines),
           h('label', { class: 'switch' }, h('span', { text: 'Start with a title slide (song and artist)' }), titleBox),
@@ -155,6 +177,7 @@ export function openFindSong(opts) {
       h('div', { class: 'dlg-actions' },
         h('button', { class: 'btn', type: 'button', text: 'Save to library', onclick: () => save(false) }),
         h('button', { class: 'btn primary', type: 'button', text: 'Save and add to Schedule', onclick: () => save(true) })));
+    drawParts();
     redraw();
   }
 

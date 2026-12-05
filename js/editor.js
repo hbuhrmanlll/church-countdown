@@ -2,13 +2,13 @@
 import {
   FONTS, SCENE_LIST, PALETTES, LIMITS, WEEKDAYS, APP_VERSION,
   defaultText, sanitize, encodeConfig, localTimeZone, weeklyTarget, ANIMS,
-} from './config.js?v=2.1.0';
-import { Stage, Clock, unlockAudio, playChime } from './render.js?v=2.1.0';
-import { renderStill, hexToRgb } from './scenes.js?v=2.1.0';
-import { mediaPicker, chooseFile } from './mediaui.js?v=2.1.0';
-import { TEMPLATES } from './templates.js?v=2.1.0';
-import qrcode from './vendor/qrcode.js?v=2.1.0';
-import { h, group, rangeRow, colorRow, selectRow, seg, segRow, switchRow, textRow, row, contrast } from './ui.js?v=2.1.0';
+} from './config.js?v=2.2.0';
+import { Stage, Clock, unlockAudio, playChime } from './render.js?v=2.2.0';
+import { renderStill, hexToRgb } from './scenes.js?v=2.2.0';
+import { mediaPicker, chooseFile } from './mediaui.js?v=2.2.0';
+import { TEMPLATES } from './templates.js?v=2.2.0';
+import qrcode from './vendor/qrcode.js?v=2.2.0';
+import { h, group, rangeRow, colorRow, selectRow, seg, segRow, switchRow, textRow, row, contrast } from './ui.js?v=2.2.0';
 
 const DRAFT_KEY = 'kairos.draft.v1';
 const $ = (id) => document.getElementById(id);

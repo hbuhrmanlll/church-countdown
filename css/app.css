@@ -908,3 +908,13 @@ button.ps-face:active { transform: scale(.985); }
 .import-grid figcaption { font-size: 12px; color: var(--muted); text-align: center; }
 .form-err { margin: 0; padding: 10px 12px; border-radius: 10px; border: 1px solid #e0525266; background: #e052521a; }
 @media (max-width: 760px) { .import-ways { grid-template-columns: 1fr; } }
+
+/* Song parts (guessed Verse / Chorus / Bridge labels) */
+.parts-box { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--ink); }
+.parts-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.parts-box .hint { margin: 0; }
+.parts-list { display: grid; gap: 6px; max-height: 260px; overflow: auto; }
+.part-row { display: grid; grid-template-columns: 132px minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.part-sel { min-height: 36px; padding: 4px 8px; font-size: 14px; }
+.part-first { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.part-n { color: var(--muted); font-size: 12px; }
