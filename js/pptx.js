@@ -1,7 +1,7 @@
 // Turn a PowerPoint file (.pptx) into pictures, one per slide, right in the browser.
 // It rebuilds each slide from its words, pictures, shapes, and background.
 // Animations don't carry over: each slide shows its finished look.
-import { readZip } from './zip.js?v=2.10.0';
+import { readZip } from './zip.js?v=2.11.0';
 
 const EMU_PT = 12700;
 

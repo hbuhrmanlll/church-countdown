@@ -1,1 +1,1 @@
-{"version": "2.10.0", "notes": "When a video in the Schedule ends, Jericho goes on to the next item by itself. If that is a video too, it starts playing. Each video has a switch to turn this off."}
+{"version": "2.11.0", "notes": "Help is now searchable, with every screen explained, why things work the way they do, and fixes for common problems. It opens from the ? button on both sides."}

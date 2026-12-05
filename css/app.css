@@ -1090,3 +1090,19 @@ details.how-more > .group { padding: 0 16px 8px; border: 0; margin: 0; }
 .free-pic-row .thumb { width: 56px; height: 38px; border-radius: 6px; overflow: hidden; background: rgba(255,255,255,.06); }
 .free-pic-row .thumb img { width: 100%; height: 100%; object-fit: cover; }
 .free-pic-row .row { margin: 0; }
+
+/* v2.11: searchable Help */
+.dlg.help-dlg { width: min(760px, calc(100vw - 32px)); }
+.help-dlg .dlg-body { box-sizing: border-box; width: 100%; }
+.help-search { box-sizing: border-box; }
+.help-search { width: 100%; font-size: 1.05rem; padding: 12px 14px; }
+.help-count { margin: 6px 0 10px; }
+.help-topics { display: grid; gap: 8px; }
+.help-area > summary small { margin-left: 8px; opacity: .7; font-weight: 400; }
+.help-topic { border-top: 1px solid var(--line); padding: 8px 2px; }
+.help-topic > summary { cursor: pointer; font-weight: 600; list-style-position: outside; }
+.help-text { padding: 6px 0 4px 2px; line-height: 1.5; }
+.help-text p { margin: 0 0 8px; }
+.help-hit .help-where { display: block; opacity: .7; margin-top: 6px; }
+.help-hit .help-topic { border-top: 0; padding-top: 2px; }
+.help-empty { margin: 4px 0 10px; }
