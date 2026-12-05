@@ -1,22 +1,22 @@
 // Worship mode control screen ("Run the service"): the Schedule on the left,
 // Pre-stage in the middle (get an item ready, click a slide to show it), and
 // On stage on the right (exactly what the projector shows, with Next and Back).
-import { h, selectRow } from './ui.js?v=2.2.0';
-import { FONTS, PALETTES, ANIMS, sanitize } from './config.js?v=2.2.0';
-import { sceneGroups, loadDraft } from './editor.js?v=2.2.0';
-import { mediaPicker } from './mediaui.js?v=2.2.0';
-import { mediaUrl, mediaInfo, exportMedia, importMedia, formatSize, cleanGroups } from './media.js?v=2.2.0';
-import { openSlideImport } from './slideimport.js?v=2.2.0';
-import { reguess } from './songparts.js?v=2.2.0';
-import { Stage, Clock, unlockAudio, playChime } from './render.js?v=2.2.0';
+import { h, selectRow } from './ui.js?v=2.2.1';
+import { FONTS, PALETTES, ANIMS, sanitize } from './config.js?v=2.2.1';
+import { sceneGroups, loadDraft } from './editor.js?v=2.2.1';
+import { mediaPicker } from './mediaui.js?v=2.2.1';
+import { mediaUrl, mediaInfo, exportMedia, importMedia, formatSize, cleanGroups } from './media.js?v=2.2.1';
+import { openSlideImport } from './slideimport.js?v=2.2.1';
+import { reguess } from './songparts.js?v=2.2.1';
+import { Stage, Clock, unlockAudio, playChime } from './render.js?v=2.2.1';
 import {
   CHANNEL, PLAN_LIMITS, LIB_LIMITS, LiveView, slidesFor, loadPlan, savePlan, cleanPlan, itemId, lookFor, timerItem, replaceSlideText,
   library, setLibrary, saveLibrary, songById, songFor, itemTitle, isVideoItem, youtubeId, youtubeStart, songSlides, cleanSong, cleanLibrary, migratePlan, parsePasted,
-} from './live.js?v=2.2.0';
-import { logSongUse, songReport, reportCsv, songLog, mergeSongLog, today } from './songlog.js?v=2.2.0';
-import { openFindSong } from './findsong.js?v=2.2.0';
-import { openHelp, startTour, tourDone, keysList } from './help.js?v=2.2.0';
-import { FREE_VERSIONS, parseRef, refLabel, getVerses, listKeyBibles, errorText } from './bible.js?v=2.2.0';
+} from './live.js?v=2.2.1';
+import { logSongUse, songReport, reportCsv, songLog, mergeSongLog, today } from './songlog.js?v=2.2.1';
+import { openFindSong } from './findsong.js?v=2.2.1';
+import { openHelp, startTour, tourDone, keysList } from './help.js?v=2.2.1';
+import { FREE_VERSIONS, parseRef, refLabel, getVerses, listKeyBibles, errorText } from './bible.js?v=2.2.1';
 
 const toast = (text, action, onAction) => window.dispatchEvent(new CustomEvent('kairos:toast', { detail: { text, action, onAction } }));
 const DRAFT_KEY = 'kairos.draft.v1';
@@ -237,6 +237,12 @@ export class Presenter {
 
   toggleBlack() { this.black = !this.black; this.send(); }
   toggleClear() { this.clear = !this.clear; this.send(); }
+  // The first time someone opens the livestream bar, remind them about the streaming license.
+  streamNote() {
+    try { if (localStorage.getItem('jericho.streamnote.v1')) return; localStorage.setItem('jericho.streamnote.v1', '1'); } catch { /* private mode */ }
+    toast('Heads up: song words on a livestream need a CCLI Streaming License, an add-on to your church license.', 'Learn more', () => this.openSettings('license'));
+  }
+
   toggleLogo() {
     if (!library().settings.logo) {
       toast('Add your church logo first. It’s in Settings → Church setup.', 'Open Settings', () => this.openSettings('church'));
@@ -335,7 +341,7 @@ export class Presenter {
           this.projPill,
           h('button', { class: 'btn ghost install-btn', type: 'button', hidden: true, text: 'Install app' }),
           this.stageBtn,
-          this.lowerBtn = h('button', { class: 'btn ghost', type: 'button', title: 'A lyrics bar for your livestream (OBS Window Capture)', onclick: () => this.openOutput('lower') }, svgIcon('live'), h('span', { text: 'Livestream' })),
+          this.lowerBtn = h('button', { class: 'btn ghost', type: 'button', title: 'A lyrics bar for your livestream (OBS Window Capture)', onclick: () => { this.openOutput('lower'); this.streamNote(); } }, svgIcon('live'), h('span', { text: 'Livestream' })),
           h('button', { class: 'btn ghost', type: 'button', onclick: () => this.openSettings() }, gearIcon(), h('span', { text: 'Settings' })),
           h('button', { class: 'btn ghost icon help-btn', type: 'button', 'aria-label': 'Help', title: 'Help', text: '?', onclick: () => openHelp({ onTour: () => this.tour() }) }),
           this.openBtn,
@@ -392,6 +398,7 @@ export class Presenter {
         this.churchPanel(),
         this.lookPanel(),
         this.biblePanel(),
+        this.licensePanel(),
         this.reportPanel(),
         this.backupPanel(),
         h('details', { class: 'look' }, h('summary', { text: 'Keyboard shortcuts' }), keysList()),
@@ -404,7 +411,31 @@ export class Presenter {
     this.updateBackupNote();
     this.fillReport?.();
     if (open === 'church') this.churchDetails.open = true;
+    if (open === 'license') this.licenseDetails.open = true;
     this.settingsDlg.showModal();
+    if (open === 'license') setTimeout(() => this.licenseDetails.scrollIntoView({ block: 'start' }), 30);
+  }
+
+  // Plain reminders about what each church needs to show songs and verses. Not legal advice.
+  licensePanel() {
+    const link = (href, text) => h('a', { href, target: '_blank', rel: 'noopener noreferrer', text });
+    this.licenseDetails = h('details', { class: 'look license-panel' },
+      h('summary', { text: 'Licenses and permissions' }),
+      h('p', { class: 'hint', text: 'Jericho is free, but the songs and some Bible versions belong to their owners. Here’s what most churches need. Every church is responsible for its own licenses.' }),
+      h('div', { class: 'lic-item' },
+        h('b', { text: 'Song words on the screen' }),
+        h('p', {}, 'Your church needs its own ', h('b', { text: 'CCLI Church Copyright License' }), ' (or a similar license) to show song words. Put your license number in Church setup, and Jericho adds it to each song’s credit line. ', link('https://ccli.com/us/en/church-copyright-license', 'About the license ↗'))),
+      h('div', { class: 'lic-item' },
+        h('b', { text: 'Songs on your livestream' }),
+        h('p', {}, 'Showing song words or playing songs on a livestream or online video needs the ', h('b', { text: 'CCLI Streaming License' }), ', an add-on to the Church Copyright License. That includes the Livestream lyrics bar. ', link('https://ccli.com/us/en/streaming', 'About streaming ↗'))),
+      h('div', { class: 'lic-item' },
+        h('b', { text: 'Bible verses' }),
+        h('p', { text: 'BSB, WEB, and KJV are free to use. NIV and NLT can be shown in church as short quotes, with the version name after each one. Jericho puts the reference and version in the small credit line for you, so leave it on.' })),
+      h('div', { class: 'lic-item' },
+        h('b', { text: 'Song use report' }),
+        h('p', { text: 'Jericho counts each song you show. Use Song use report below when it’s time to report to CCLI.' })),
+      h('p', { class: 'hint lic-fine', text: 'This is a friendly reminder, not legal advice. Check with CCLI or the publisher if you’re not sure.' }));
+    return this.licenseDetails;
   }
 
   churchPanel() {

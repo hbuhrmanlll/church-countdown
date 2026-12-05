@@ -4,9 +4,9 @@
 // green so only the bar sits on top of your camera shot.
 // (OBS's own Browser source can't hear this app, because OBS runs its own
 // separate browser. Window Capture of this window always works.)
-import { h } from './ui.js?v=2.2.0';
-import { CHANNEL, cleanPlan } from './live.js?v=2.2.0';
-import { FONTS } from './config.js?v=2.2.0';
+import { h } from './ui.js?v=2.2.1';
+import { CHANNEL, cleanPlan } from './live.js?v=2.2.1';
+import { FONTS } from './config.js?v=2.2.1';
 
 const KEY = 'jericho.lower.v1';
 const BGS = [['green', 'Green', '#00b140'], ['blue', 'Blue', '#0047bb'], ['black', 'Black', '#000000'], ['clear', 'See-through', 'transparent']];
@@ -32,6 +32,7 @@ export class LowerThird {
     this.panel = h('div', { class: 'lt-panel' },
       h('b', { text: 'Livestream lyrics bar' }),
       h('p', { text: 'In OBS: add a Window Capture of this window, then right-click it → Filters → add Chroma Key (Green). Only the bar stays. Press F for full screen.' }),
+      h('p', { class: 'lt-lic', text: 'Song words on a livestream need a CCLI Streaming License (an add-on to your church license).' }),
       seg('Background', BGS, 'bg'), seg('Text size', SIZES, 'size'), seg('Bar at', [['bottom', 'Bottom'], ['top', 'Top']], 'pos'));
     root.append(this.bar, this.panel);
     document.title = 'Jericho livestream bar';
