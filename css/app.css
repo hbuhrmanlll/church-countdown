@@ -918,3 +918,10 @@ button.ps-face:active { transform: scale(.985); }
 .part-sel { min-height: 36px; padding: 4px 8px; font-size: 14px; }
 .part-first { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
 .part-n { color: var(--muted); font-size: 12px; }
+
+/* Licenses and permissions */
+.license-panel .lic-item { padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 10px; background: var(--ink); }
+.license-panel .lic-item p { margin: 4px 0 0; font-size: 14px; line-height: 1.5; }
+.license-panel a { color: var(--gold); }
+.lic-fine { font-style: italic; }
+.lt-lic { font-size: 13px; opacity: .85; margin: 0 0 6px; }

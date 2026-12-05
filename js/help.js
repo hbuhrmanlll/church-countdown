@@ -1,5 +1,5 @@
 // Help page and the first-time tour for the Worship screen.
-import { h } from './ui.js?v=2.2.0';
+import { h } from './ui.js?v=2.2.1';
 
 const TOUR_KEY = 'jericho.tour.v1';
 
@@ -55,6 +55,12 @@ const SECTIONS = [
     'Everything saves on this computer by itself, week to week, even if you close the browser.',
     'Settings → Backup saves one file with your songs, Schedule, timer show, pictures, imported slides, and song log. Keep it on a USB drive or cloud folder.',
     'Clearing your browser data erases what’s saved on this computer, so save a backup now and then.',
+  ]],
+  ['Licenses and permissions', [
+    'Showing song words needs your church’s own CCLI Church Copyright License (or a similar license). Add the number in Settings → Church setup.',
+    'Song words or songs on a livestream or online video need the CCLI Streaming License, an add-on. That includes the Livestream lyrics bar.',
+    'BSB, WEB, and KJV are free to use. NIV and NLT are fine as short quotes in church with the version name shown, which Jericho’s credit line does for you.',
+    'Settings → Licenses and permissions has the details and links. It’s a reminder, not legal advice.',
   ]],
   ['CCLI song report', [
     'Each song you put on the projector is counted once per day. Settings → Song use report shows the counts and saves a spreadsheet for your CCLI report.',
