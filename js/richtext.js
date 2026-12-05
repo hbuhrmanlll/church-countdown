@@ -2,9 +2,9 @@
 // It is stored as plain text with small marks, so it stays safe and small:
 //   **bold**   _italics_   "• " starts a bullet line   "1. " starts a numbered line
 //   [picture:<id>:s|m|l] on its own line puts one of your saved pictures there
-import { h, seg } from './ui.js?v=2.12.0';
-import { mediaUrl } from './media.js?v=2.12.0';
-import { mediaPicker } from './mediaui.js?v=2.12.0';
+import { h, seg } from './ui.js?v=2.12.1';
+import { mediaUrl } from './media.js?v=2.12.1';
+import { mediaPicker } from './mediaui.js?v=2.12.1';
 
 const BULLET = /^\s*[•\-*]\s+/;
 const NUMBER = /^\s*(\d+)[.)]\s+/;

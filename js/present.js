@@ -1,25 +1,25 @@
 // Worship mode control screen ("Run the service"): the Schedule on the left,
 // Pre-stage in the middle (get an item ready, click a slide to show it), and
 // On stage on the right (exactly what the projector shows, with Next and Back).
-import { h, selectRow, segRow, switchRow, rangeRow, studioMark, sortable } from './ui.js?v=2.12.0';
-import { FONTS, PALETTES, ANIMS, sanitize } from './config.js?v=2.12.0';
-import { sceneGroups, loadDraft } from './editor.js?v=2.12.0';
-import { mediaPicker } from './mediaui.js?v=2.12.0';
-import { richToolbar, migrateList, plainText } from './richtext.js?v=2.12.0';
-import { mediaUrl, mediaInfo, exportMedia, importMedia, formatSize, cleanGroups } from './media.js?v=2.12.0';
-import { openSlideImport } from './slideimport.js?v=2.12.0';
-import { reguess, guessParts } from './songparts.js?v=2.12.0';
-import { Stage, Clock, unlockAudio, playChime } from './render.js?v=2.12.0';
+import { h, selectRow, segRow, switchRow, rangeRow, studioMark, sortable } from './ui.js?v=2.12.1';
+import { FONTS, PALETTES, ANIMS, sanitize } from './config.js?v=2.12.1';
+import { sceneGroups, loadDraft } from './editor.js?v=2.12.1';
+import { mediaPicker } from './mediaui.js?v=2.12.1';
+import { richToolbar, migrateList, plainText } from './richtext.js?v=2.12.1';
+import { mediaUrl, mediaInfo, exportMedia, importMedia, formatSize, cleanGroups } from './media.js?v=2.12.1';
+import { openSlideImport } from './slideimport.js?v=2.12.1';
+import { reguess, guessParts } from './songparts.js?v=2.12.1';
+import { Stage, Clock, unlockAudio, playChime } from './render.js?v=2.12.1';
 import {
   CHANNEL, PLAN_LIMITS, LIB_LIMITS, LiveView, slidesFor, loadPlan, savePlan, cleanPlan, itemId, lookFor, timerItem, replaceSlideText,
   library, setLibrary, saveLibrary, songById, songFor, itemTitle, isVideoItem, youtubeId, youtubeStart, songSlides, cleanSong, cleanLibrary, migratePlan, parsePasted,
-} from './live.js?v=2.12.0';
-import { logSongUse, songReport, reportCsv, songLog, mergeSongLog, today } from './songlog.js?v=2.12.0';
-import { openFindSong } from './findsong.js?v=2.12.0';
-import { openSchedules, openCheck } from './sunday.js?v=2.12.0';
-import { keepWeek, savedDeckIds, repointSong, schedules, setSchedules } from './schedules.js?v=2.12.0';
-import { openHelp, startTour, tourDone, keysList } from './help.js?v=2.12.0';
-import { FREE_VERSIONS, parseRef, refLabel, getVerses, listKeyBibles, errorText } from './bible.js?v=2.12.0';
+} from './live.js?v=2.12.1';
+import { logSongUse, songReport, reportCsv, songLog, mergeSongLog, today } from './songlog.js?v=2.12.1';
+import { openFindSong } from './findsong.js?v=2.12.1';
+import { openSchedules, openCheck } from './sunday.js?v=2.12.1';
+import { keepWeek, savedDeckIds, repointSong, schedules, setSchedules } from './schedules.js?v=2.12.1';
+import { openHelp, startTour, tourDone, keysList } from './help.js?v=2.12.1';
+import { FREE_VERSIONS, parseRef, refLabel, getVerses, listKeyBibles, errorText } from './bible.js?v=2.12.1';
 
 const toast = (text, action, onAction) => window.dispatchEvent(new CustomEvent('kairos:toast', { detail: { text, action, onAction } }));
 const DRAFT_KEY = 'kairos.draft.v1';
@@ -366,7 +366,7 @@ export class Presenter {
 
     r.append(
       h('header', { class: 'topbar' },
-        h('a', { class: 'brand', href: '#worship', 'aria-label': 'Jericho' }, jerichoMark(), h('span', { text: 'Jericho' }), church ? h('small', { class: 'brand-church', text: church }) : null),
+        h('a', { class: 'brand', href: '#worship', 'aria-label': 'Jericho' }, jerichoMark(), h('div', { class: 'brand-stack' }, h('span', { text: 'Jericho' }), church ? h('small', { class: 'brand-church', text: church, title: church }) : '')),
         studioMark(),
         h('nav', { class: 'mode-switch', 'aria-label': 'Switch between Timer & Announcements and Worship' },
           h('a', { href: '#timer' }, svgIcon('clock'), h('span', { text: 'Timer & Announcements' })), h('a', { href: '#worship', 'aria-current': 'page' }, svgIcon('music'), h('span', { text: 'Worship' }))),
@@ -519,7 +519,7 @@ export class Presenter {
     const st = library().settings;
     const name = h('input', { class: 'input', id: 'churchName', type: 'text', maxlength: 80, placeholder: 'Like Grace Community Church', value: st.church });
     name.addEventListener('input', () => { st.church = name.value; this.saveLib(); });
-    name.addEventListener('change', () => { const b = this.root.querySelector('.brand'); b.querySelector('.brand-church')?.remove(); if (st.church.trim()) b.append(h('small', { class: 'brand-church', text: st.church })); });
+    name.addEventListener('change', () => { const b = this.root.querySelector('.brand-stack'); b.querySelector('.brand-church')?.remove(); if (st.church.trim()) b.append(h('small', { class: 'brand-church', text: st.church, title: st.church })); });
     const lic = h('input', { class: 'input', id: 'ccliLic', type: 'text', inputmode: 'numeric', maxlength: LIB_LIMITS.license, placeholder: 'Your church license number', value: st.license });
     lic.addEventListener('input', () => { st.license = lic.value.replace(/[^0-9A-Za-z-]/g, ''); this.saveLib(); this.send(); });
     this.churchDetails = h('details', { class: 'look', open: !st.church && !st.logo },

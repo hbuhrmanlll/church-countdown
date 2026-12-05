@@ -1115,3 +1115,9 @@ details.how-more > .group { padding: 0 16px 8px; border: 0; margin: 0; }
 .update-text span { color: var(--muted); }
 @keyframes updIn { from { opacity: 0; transform: translate(-50%, 14px); } }
 @media (prefers-reduced-motion: reduce) { .update-bar { animation: none; } }
+
+/* v2.12.1: the church name sits under "Jericho" and wraps to a second line, so long names show in full */
+.brand-stack { display: flex; flex-direction: column; justify-content: center; gap: 3px; min-width: 0; }
+.brand-stack > span { line-height: 1; }
+.brand-church { max-width: 210px; white-space: normal; overflow: hidden; text-overflow: clip; font: 500 12px/1.2 var(--ui);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
