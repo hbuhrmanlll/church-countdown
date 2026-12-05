@@ -1072,3 +1072,21 @@ details.how-more > .group { padding: 0 16px 8px; border: 0; margin: 0; }
 .rt-b { font-weight: 800; }
 .rt-i { font-style: italic; font-family: Georgia, serif; }
 .rt-sep { width: 1px; height: 20px; background: var(--line-2); margin: 0 4px; }
+
+/* v2.9: pictures in the details (on their own line) and pictures placed anywhere */
+.ann-pic { margin: calc(var(--sh) * 1.2 * var(--fit, 1)) 0; line-height: 0; }
+.ann-pic img { height: calc(var(--sh) * 22 * var(--fit, 1)); max-width: 100%; object-fit: contain; border-radius: calc(var(--sh) * .8); box-shadow: 0 .4em 1.6em rgba(0,0,0,.35); }
+.ann-pic.size-s img { height: calc(var(--sh) * 13 * var(--fit, 1)); }
+.ann-pic.size-l img { height: calc(var(--sh) * 34 * var(--fit, 1)); }
+.ann-free { position: absolute; inset: 0; pointer-events: none; }
+.ann-free-pic { position: absolute; transform: translate(-50%, -50%); height: auto; border-radius: calc(var(--sh) * .8); box-shadow: 0 .4em 1.6em rgba(0,0,0,.35); user-select: none; }
+.stage.editable .ann-free-pic { pointer-events: auto; cursor: grab; outline: 2px dashed rgba(255,255,255,.55); outline-offset: 3px; }
+.stage.editable .ann-free-pic.dragging { cursor: grabbing; outline-style: solid; outline-color: #f2c14e; }
+.rt-pic { border: 1px solid var(--line, rgba(255,255,255,.15)); border-radius: 10px; padding: 10px; margin: 0 0 8px; display: grid; gap: 8px; background: rgba(255,255,255,.03); }
+.rt-pic-head, .rt-pic-size { display: flex; align-items: center; gap: 8px; }
+.rt-pic .media-grid { max-height: 220px; overflow: auto; }
+.free-pics { display: grid; gap: 8px; }
+.free-pic-row { display: grid; grid-template-columns: 56px 1fr auto; gap: 10px; align-items: center; }
+.free-pic-row .thumb { width: 56px; height: 38px; border-radius: 6px; overflow: hidden; background: rgba(255,255,255,.06); }
+.free-pic-row .thumb img { width: 100%; height: 100%; object-fit: cover; }
+.free-pic-row .row { margin: 0; }
