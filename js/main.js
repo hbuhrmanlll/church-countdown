@@ -1,10 +1,10 @@
 // Starts the app: picks editor or display from the link, and wires shared bits.
-import { APP_VERSION, decodeConfig, encodeConfig, sanitize } from './config.js?v=2.11.0';
-import { Stage, Clock, unlockAudio, audioReady, playChime } from './render.js?v=2.11.0';
-import { Editor, loadDraft } from './editor.js?v=2.11.0';
-import { TEMPLATES } from './templates.js?v=2.11.0';
-import { STUDIO, fillStudioMark } from './ui.js?v=2.11.0';
-import { openHelp } from './help.js?v=2.11.0';
+import { APP_VERSION, decodeConfig, encodeConfig, sanitize } from './config.js?v=2.12.0';
+import { Stage, Clock, unlockAudio, audioReady, playChime } from './render.js?v=2.12.0';
+import { Editor, loadDraft } from './editor.js?v=2.12.0';
+import { TEMPLATES } from './templates.js?v=2.12.0';
+import { STUDIO, fillStudioMark } from './ui.js?v=2.12.0';
+import { openHelp } from './help.js?v=2.12.0';
 
 const $ = (id) => document.getElementById(id);
 let editor = null;
@@ -26,6 +26,62 @@ function toast(text, action, onAction) {
 window.addEventListener('kairos:toast', (e) => toast(e.detail.text, e.detail.action, e.detail.onAction));
 
 // ---------------------------------------------------------------- about / updates
+// ---------------------------------------------------------------- update notice
+// Every so often, ask the website for the newest version number. If it's newer, a small bar
+// says so with a Reload now button. It never reloads by itself, so it can't interrupt a service.
+const isNewer = (a, b) => {
+  const x = a.split('.').map(Number), y = b.split('.').map(Number);
+  for (let j = 0; j < 3; j++) if (x[j] !== y[j]) return x[j] > y[j];
+  return false;
+};
+const updChan = 'BroadcastChannel' in window ? new BroadcastChannel('jericho-update') : null;
+function setupUpdateNotice() {
+  // Projector, stage, and livestream windows don't show the bar. They reload when the control window does.
+  updChan?.addEventListener('message', (e) => {
+    if (e.data === 'reload' && /^#(output|stage|lower)$/.test(location.hash)) location.reload();
+  });
+  let shown = '';
+  let later = '';
+  const check = async () => {
+    if (/^#(output|stage|lower|show=)/.test(location.hash) || !navigator.onLine) return;
+    try {
+      const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
+      if (!r.ok) return;
+      const v = await r.json();
+      const latest = typeof v.version === 'string' && /^\d+\.\d+\.\d+$/.test(v.version) ? v.version : '';
+      if (!latest || !isNewer(latest, APP_VERSION) || latest === later || latest === shown) return;
+      shown = latest;
+      const notes = typeof v.notes === 'string' ? v.notes.slice(0, 220) : '';
+      const bar = document.createElement('div');
+      bar.className = 'update-bar';
+      bar.setAttribute('role', 'status');
+      const txt = document.createElement('div');
+      txt.className = 'update-text';
+      const b = document.createElement('b');
+      b.textContent = `Update ready: Jericho ${latest}`;
+      const p = document.createElement('span');
+      p.textContent = (notes ? notes + ' ' : '') + 'Reload when nothing important is on the screen. Your work is saved.';
+      txt.append(b, p);
+      const go = document.createElement('button');
+      go.className = 'btn small primary';
+      go.type = 'button';
+      go.textContent = 'Reload now';
+      go.onclick = () => { try { updChan?.postMessage('reload'); } catch { /* ignore */ } setTimeout(() => location.reload(), 150); };
+      const wait = document.createElement('button');
+      wait.className = 'btn small ghost';
+      wait.type = 'button';
+      wait.textContent = 'Later';
+      wait.onclick = () => { later = latest; shown = ''; bar.remove(); };
+      bar.append(txt, go, wait);
+      document.querySelector('.update-bar')?.remove();
+      document.body.append(bar);
+    } catch { /* offline or blocked: try again later */ }
+  };
+  setTimeout(check, 4000);
+  setInterval(check, 30 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+}
+
 function setupAbout() {
   $('verText').textContent = APP_VERSION;
   $('yearText').textContent = String(new Date().getFullYear());
@@ -243,7 +299,7 @@ async function route() {
   if (!hash) { history.replaceState(null, '', '#worship'); hash = 'worship'; }
   // Worship mode: the control screen and the projector window.
   if (hash === 'lower') {
-    const { LowerThird } = await import('./lowerthird.js?v=2.11.0');
+    const { LowerThird } = await import('./lowerthird.js?v=2.12.0');
     if (display) { display.destroy(); display = null; $('display').hidden = true; }
     if (editor) { $('editor').hidden = true; editor.stage.stop(); }
     if (presenter) presenter.hide();
@@ -254,7 +310,7 @@ async function route() {
   }
   $('lowerView').hidden = true;
   if (hash === 'stage') {
-    const { StageScreen } = await import('./stagescreen.js?v=2.11.0');
+    const { StageScreen } = await import('./stagescreen.js?v=2.12.0');
     if (display) { display.destroy(); display = null; $('display').hidden = true; }
     if (editor) { $('editor').hidden = true; editor.stage.stop(); }
     if (presenter) presenter.hide();
@@ -265,7 +321,7 @@ async function route() {
   }
   $('stageView').hidden = true;
   if (hash === 'worship' || hash === 'output') {
-    const { Presenter, Projector } = await import('./present.js?v=2.11.0');
+    const { Presenter, Projector } = await import('./present.js?v=2.12.0');
     if (display) { display.destroy(); display = null; $('display').hidden = true; }
     if (editor) { $('editor').hidden = true; editor.stage.stop(); }
     $('errorView').hidden = true;
@@ -332,6 +388,7 @@ function showError(err) {
 }
 
 setupAbout();
+setupUpdateNotice();
 // Save the app on this device so it still opens if the internet drops.
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
