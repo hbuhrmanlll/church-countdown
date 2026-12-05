@@ -1,9 +1,9 @@
 // Shared pieces for Worship mode: the lyric screen, lyric splitting, and the
 // saved service plan. Used by the control screen and the projector window.
-import { SceneRunner } from './scenes.js?v=2.10.0';
-import { mediaUrl } from './media.js?v=2.10.0';
-import { FONTS, PALETTES, SCENE_LIST, ANIMS, animFrames, cleanBg, mediaId } from './config.js?v=2.10.0';
-import { parseRef, refLabel } from './bible.js?v=2.10.0';
+import { SceneRunner } from './scenes.js?v=2.11.0';
+import { mediaUrl } from './media.js?v=2.11.0';
+import { FONTS, PALETTES, SCENE_LIST, ANIMS, animFrames, cleanBg, mediaId } from './config.js?v=2.11.0';
+import { parseRef, refLabel } from './bible.js?v=2.11.0';
 
 export const CHANNEL = 'kairos-live';
 const PLAN_KEY = 'kairos.service.v1';
