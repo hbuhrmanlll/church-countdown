@@ -2,13 +2,13 @@
 import {
   FONTS, SCENE_LIST, PALETTES, LIMITS, WEEKDAYS, APP_VERSION,
   defaultText, sanitize, encodeConfig, localTimeZone, weeklyTarget, ANIMS,
-} from './config.js?v=2.6.0';
-import { Stage, Clock, unlockAudio, playChime } from './render.js?v=2.6.0';
-import { renderStill, hexToRgb } from './scenes.js?v=2.6.0';
-import { mediaPicker, chooseFile } from './mediaui.js?v=2.6.0';
-import { TEMPLATES } from './templates.js?v=2.6.0';
-import qrcode from './vendor/qrcode.js?v=2.6.0';
-import { h, group, rangeRow, colorRow, selectRow, seg, segRow, switchRow, textRow, row, contrast } from './ui.js?v=2.6.0';
+} from './config.js?v=2.7.0';
+import { Stage, Clock, unlockAudio, playChime } from './render.js?v=2.7.0';
+import { renderStill, hexToRgb } from './scenes.js?v=2.7.0';
+import { mediaPicker, chooseFile } from './mediaui.js?v=2.7.0';
+import { TEMPLATES } from './templates.js?v=2.7.0';
+import qrcode from './vendor/qrcode.js?v=2.7.0';
+import { h, group, rangeRow, colorRow, selectRow, seg, segRow, switchRow, textRow, row, contrast, sortable } from './ui.js?v=2.7.0';
 
 const DRAFT_KEY = 'kairos.draft.v1';
 const $ = (id) => document.getElementById(id);
@@ -641,19 +641,44 @@ export class Editor {
       pane.append(h('p', { class: 'hint', text: 'Turn this on to add announcements, like events, welcome words, or giving info.' }));
       return;
     }
-    pane.append(this.howItPlays());
+    // How it plays folds up so a long list of slides is quick to reach. It stays the way you left it.
+    const how = this.howItPlays();
+    how.querySelector(':scope > h3')?.remove();
+    const loop = (sl.clock ? sl.secs : 0) + sl.list.reduce((a, x) => a + (x.secs || sl.secs), 0);
+    const loopTxt = loop >= 60 ? `${Math.floor(loop / 60)} min${loop % 60 ? ` ${loop % 60} sec` : ''}` : `${loop} sec`;
+    let howOpen = false;
+    try { howOpen = localStorage.getItem('jericho.howOpen') === '1'; } catch { /* fine */ }
+    const howBox = h('details', { class: 'more how-more', open: howOpen },
+      h('summary', {}, h('span', { text: 'How it plays' }),
+        h('small', { text: `${sl.list.length} slide${sl.list.length === 1 ? '' : 's'}, ${sl.secs} sec each, around once in ${loopTxt}. Timing and small timer settings are in here.` })),
+      how);
+    howBox.addEventListener('toggle', () => { try { localStorage.setItem('jericho.howOpen', howBox.open ? '1' : '0'); } catch { /* fine */ } });
+    pane.append(howBox);
 
     const list = h('div', { class: 'slide-list' });
-    const cur = Math.min(this.slideSel || 0, sl.list.length - 1);
+    sortable(list, { items: '.slide-row, .slide-item', handle: '.slide-row, .slide-head', onMove: (from, to) => {
+      const keep = sl.list[Math.min(this.slideSel || 0, sl.list.length - 1)];
+      const [m] = sl.list.splice(from, 1);
+      sl.list.splice(to, 0, m);
+      this.slideSel = sl.list.indexOf(keep);
+      this.commit(true, true);
+      this.flashHint(`Moved to spot ${to + 1}.`);
+    } });
+    // Click the open slide's top bar (or Close) to fold it back into the list.
+    const sel = Math.min(this.slideSel || 0, sl.list.length - 1);
+    const cur = this.slideClosed ? -1 : sel;
+    const close = () => { this.slideClosed = true; this.renderPane(); };
     const pick = (i) => {
+      if (i === cur) { close(); return; }
+      this.slideClosed = false;
       this.slideSel = i; this.renderPane(); this.syncSlidePreview(); this.replaySlide();
       setTimeout(() => { document.querySelector('.slide-item.on')?.scrollIntoView({ block: 'nearest' }); document.getElementById('slT')?.focus({ preventScroll: true }); }, 30);
     };
     sl.list.forEach((s, i) => {
       if (i !== cur) {
         // Closed slides are one tidy line. Click to open one.
-        list.append(h('button', { class: 'slide-row', type: 'button', 'aria-label': `Edit slide ${i + 1}: ${s.title || 'no big words'}`, onclick: () => pick(i) },
-          h('span', { class: 'slide-num', text: String(i + 1) }),
+        list.append(h('button', { class: 'slide-row' + (i === sel ? ' sel' : ''), type: 'button', 'aria-label': `Edit slide ${i + 1}: ${s.title || 'no big words'}`, title: i === sel ? 'Showing in the preview. Click to open it.' : undefined, onclick: () => pick(i) },
+          h('span', { class: 'drag-grip', 'aria-hidden': 'true', title: 'Drag to move', text: '⠿' }), h('span', { class: 'slide-num', text: String(i + 1) }),
           h('span', { class: 'slide-txt' }, h('b', { text: s.title || (s.bg && s.bg.scene === 'photo' ? 'Picture slide' : '(no big words)') }), s.body ? h('small', { text: s.body }) : null)));
         return;
       }
@@ -692,13 +717,14 @@ export class Editor {
         this.slideLook(s));
       look.addEventListener('toggle', () => { this.slideLookOpen = look.open; });
       list.append(h('div', { class: 'slide-item on' },
-        h('div', { class: 'slide-head' },
-          h('span', { class: 'slide-num', text: String(i + 1) }),
+        h('div', { class: 'slide-head', title: 'Click to close this slide, or drag to move it', onclick: (e) => { if (!e.target.closest('.btn')) close(); } },
+          h('span', { class: 'drag-grip', 'aria-hidden': 'true', title: 'Drag to move', text: '⠿' }), h('span', { class: 'slide-num', text: String(i + 1) }),
           h('b', { text: 'Editing slide ' + (i + 1) }),
           h('span', { class: 'spacer' }),
           h('button', { class: 'btn small ghost icon', type: 'button', 'aria-label': 'Move this slide up', title: 'Move up', disabled: i === 0, onclick: () => move(-1), text: '↑' }),
           h('button', { class: 'btn small ghost icon', type: 'button', 'aria-label': 'Move this slide down', title: 'Move down', disabled: i === sl.list.length - 1, onclick: () => move(1), text: '↓' }),
           h('button', { class: 'btn small ghost danger', type: 'button', text: 'Remove', onclick: remove }),
+          h('button', { class: 'btn small ghost', type: 'button', text: 'Close ˄', 'aria-label': 'Close this slide', onclick: close }),
         ),
         h('label', { for: 'slT', class: 'mini-lab', text: 'Big words' }), title,
         h('label', { for: 'slB', class: 'mini-lab', text: 'Details (optional)' }), body, fitNote, this.slideFormat(s),
@@ -712,6 +738,7 @@ export class Editor {
       onclick: () => {
         sl.list.push({ title: '', body: '' });
         this.slideSel = sl.list.length - 1;
+        this.slideClosed = false;
         this.commit(true, true);
         setTimeout(() => document.getElementById('slT')?.focus(), 30);
       },
@@ -723,6 +750,7 @@ export class Editor {
         if (!id) return;
         const m = this.cfg.bg;
         sl.list.push({ title: '', body: '', bg: { scene: 'photo', palette: m.palette, base: m.base, c1: m.c1, c2: m.c2, c3: m.c3, media: id, fit: 'contain' } });
+        this.slideClosed = false;
         this.slideSel = sl.list.length - 1;
         this.commit(true, true);
         this.syncSlidePreview();
@@ -776,7 +804,14 @@ export class Editor {
     const items = [];
     if (sl.clock) items.push(chip('⏱', 'Big countdown', 'is-clock'));
     const short = (t) => (t.length > 28 ? t.slice(0, 27) + '…' : t);
-    sl.list.forEach((x, i) => items.push(chip(String(i + 1), short(x.title || (x.bg && x.bg.scene === 'photo' ? 'Picture' : 'Slide ' + (i + 1))) + (x.secs ? ` · ${x.secs}s` : ''))));
+    // With lots of slides, the loop shows just the numbers so it stays short.
+    const many = sl.list.length > 6;
+    sl.list.forEach((x, i) => {
+      const name = x.title || (x.bg && x.bg.scene === 'photo' ? 'Picture' : 'Slide ' + (i + 1));
+      const c = chip(String(i + 1), many ? (x.secs ? `${x.secs}s` : '') : short(name) + (x.secs ? ` · ${x.secs}s` : ''));
+      c.title = name;
+      items.push(c);
+    });
     items.forEach((c, i) => { if (i) chips.append(arrow()); chips.append(c); });
     if (items.length > 1) chips.append(arrow(), chip('↻', 'starts over', 'is-again'));
     const steps = sl.list.length + (sl.clock ? 1 : 0);

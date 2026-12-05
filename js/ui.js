@@ -139,3 +139,54 @@ export function fillStudioMark(el) {
   return el;
 }
 export function studioMark(cls = '') { return fillStudioMark(h('span', { class: 'studio-mark ' + cls })); }
+
+// Drag to reorder a list. Grab an item (or its grip) and move it up or down;
+// a line shows where it will land. The up and down arrow buttons still work too.
+export function sortable(list, { items, handle, onMove }) {
+  list.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    const grab = e.target.closest(handle);
+    if (!grab || !list.contains(grab) || e.target.closest('input, textarea, select, a, .btn')) return;
+    const el = grab.closest(items);
+    const all = [...list.children].filter((x) => x.matches(items));
+    const from = all.indexOf(el);
+    if (from < 0 || all.length < 2) return;
+    const startY = e.clientY;
+    let on = false;
+    let to = from;
+    const others = all.filter((x) => x !== el);
+    const clear = () => others.forEach((x) => x.classList.remove('drop-before', 'drop-after'));
+    const move = (ev) => {
+      if (!on) {
+        if (Math.abs(ev.clientY - startY) < 6) return;
+        on = true;
+        el.classList.add('dragging');
+        list.classList.add('sorting');
+      }
+      ev.preventDefault();
+      el.style.transform = `translateY(${ev.clientY - startY}px)`;
+      to = others.filter((x) => { const r = x.getBoundingClientRect(); return ev.clientY > r.top + r.height / 2; }).length;
+      clear();
+      if (to < others.length) others[to].classList.add('drop-before');
+      else others[others.length - 1].classList.add('drop-after');
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      if (!on) return;
+      clear();
+      el.classList.remove('dragging');
+      el.style.transform = '';
+      list.classList.remove('sorting');
+      // The drag ends with a click: don't let it open the item.
+      const stop = (ce) => { ce.stopPropagation(); ce.preventDefault(); };
+      window.addEventListener('click', stop, { capture: true, once: true });
+      setTimeout(() => window.removeEventListener('click', stop, { capture: true }), 50);
+      if (to !== from) onMove(from, to);
+    };
+    window.addEventListener('pointermove', move, { passive: false });
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+  });
+}
