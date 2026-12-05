@@ -1,8 +1,9 @@
 // Starts the app: picks editor or display from the link, and wires shared bits.
-import { APP_VERSION, decodeConfig, encodeConfig } from './config.js?v=2.3.0';
-import { Stage, Clock, unlockAudio, audioReady, playChime } from './render.js?v=2.3.0';
-import { Editor, loadDraft } from './editor.js?v=2.3.0';
-import { TEMPLATES } from './templates.js?v=2.3.0';
+import { APP_VERSION, decodeConfig, encodeConfig } from './config.js?v=2.4.0';
+import { Stage, Clock, unlockAudio, audioReady, playChime } from './render.js?v=2.4.0';
+import { Editor, loadDraft } from './editor.js?v=2.4.0';
+import { TEMPLATES } from './templates.js?v=2.4.0';
+import { STUDIO, fillStudioMark } from './ui.js?v=2.4.0';
 
 const $ = (id) => document.getElementById(id);
 let editor = null;
@@ -58,16 +59,61 @@ function setupAbout() {
   };
 }
 
-// ---------------------------------------------------------------- splash
+// ---------------------------------------------------------------- opening screen
+// Once per visit: the studio logo (animated if there's a video), then the Jericho title.
+// Click, tap, or press any key to skip. Shorter and still when the computer asks for less motion.
+let splashDone = false;
 function splash() {
-  let seen = false;
-  try { seen = sessionStorage.getItem('kairos.splash') === '1'; sessionStorage.setItem('kairos.splash', '1'); } catch { /* ignore */ }
-  if (seen) return;
+  if (splashDone) return;
+  splashDone = true;
+  try { if (sessionStorage.getItem('jericho.splash') === '1') return; sessionStorage.setItem('jericho.splash', '1'); } catch { /* ignore */ }
   const s = $('splash');
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const video = s.querySelector('.sp-video');
+  const img = s.querySelector('.sp-logo');
+  const words = s.querySelector('.sp-logo-text');
+  let timer = 0;
+  let gone = false;
+  const hide = () => {
+    if (gone) return;
+    gone = true;
+    clearTimeout(timer);
+    document.removeEventListener('keydown', hide, true);
+    s.classList.add('out');
+    try { video.pause(); } catch { /* ignore */ }
+    setTimeout(() => { s.hidden = true; video.removeAttribute('src'); }, 500);
+  };
+  const title = () => {
+    if (gone) return;
+    clearTimeout(timer);
+    s.classList.add('act2');
+    timer = setTimeout(hide, calm ? 1200 : 3000);
+  };
   s.hidden = false;
-  const hide = () => { s.classList.add('out'); setTimeout(() => { s.hidden = true; }, 450); };
   s.onclick = hide;
-  setTimeout(hide, 1300);
+  document.addEventListener('keydown', hide, true);
+  img.onload = () => { img.hidden = false; words.hidden = true; };
+  img.src = STUDIO.logo;
+  // An animated logo plays to the end (up to 6 seconds), then the title comes in.
+  if (!calm) {
+    let i = 0;
+    const tryNext = () => {
+      if (i >= STUDIO.anim.length) return;
+      video.src = STUDIO.anim[i++];
+    };
+    video.onerror = tryNext;
+    video.oncanplay = () => {
+      if (gone || s.classList.contains('act2')) return;
+      video.hidden = false; img.hidden = true; words.hidden = true;
+      s.classList.add('has-video');
+      clearTimeout(timer);
+      video.play().catch(() => { timer = setTimeout(title, 1800); });
+      timer = setTimeout(title, 6000);
+    };
+    video.onended = title;
+    tryNext();
+  }
+  timer = setTimeout(title, calm ? 900 : 2000);
 }
 
 // ---------------------------------------------------------------- display mode
@@ -193,7 +239,7 @@ async function route() {
   const hash = location.hash.slice(1);
   // Worship mode: the control screen and the projector window.
   if (hash === 'lower') {
-    const { LowerThird } = await import('./lowerthird.js?v=2.3.0');
+    const { LowerThird } = await import('./lowerthird.js?v=2.4.0');
     if (display) { display.destroy(); display = null; $('display').hidden = true; }
     if (editor) { $('editor').hidden = true; editor.stage.stop(); }
     if (presenter) presenter.hide();
@@ -204,7 +250,7 @@ async function route() {
   }
   $('lowerView').hidden = true;
   if (hash === 'stage') {
-    const { StageScreen } = await import('./stagescreen.js?v=2.3.0');
+    const { StageScreen } = await import('./stagescreen.js?v=2.4.0');
     if (display) { display.destroy(); display = null; $('display').hidden = true; }
     if (editor) { $('editor').hidden = true; editor.stage.stop(); }
     if (presenter) presenter.hide();
@@ -215,7 +261,7 @@ async function route() {
   }
   $('stageView').hidden = true;
   if (hash === 'worship' || hash === 'output') {
-    const { Presenter, Projector } = await import('./present.js?v=2.3.0');
+    const { Presenter, Projector } = await import('./present.js?v=2.4.0');
     if (display) { display.destroy(); display = null; $('display').hidden = true; }
     if (editor) { $('editor').hidden = true; editor.stage.stop(); }
     $('errorView').hidden = true;
@@ -226,6 +272,7 @@ async function route() {
     } else {
       $('output').hidden = true;
       document.title = 'Jericho · Worship';
+      splash();
       if (!presenter) presenter = new Presenter($('present'));
       presenter.show();
     }
@@ -306,6 +353,7 @@ window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); inst
 window.addEventListener('appinstalled', () => { installEvt = null; syncInstall(); });
 window.addEventListener('kairos:install-check', syncInstall);
 window.addEventListener('hashchange', route);
+document.querySelectorAll('[data-studio-mark]').forEach(fillStudioMark);
 // A backup file brought back the Timer & Announcements show: load it into the editor too.
 window.addEventListener('kairos:draft-restored', (e) => {
   if (!editor || !e.detail) return;
