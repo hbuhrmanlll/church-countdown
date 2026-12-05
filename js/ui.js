@@ -122,3 +122,20 @@ export function contrast(a, b) {
   const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
   return (x + 0.05) / (y + 0.05);
 }
+
+// The studio's logo: a picture when assets/studio-logo.png is there, small words when it isn't.
+export const STUDIO = { name: 'Harry Buhrman (HB3)', logo: 'assets/studio-logo.png', anim: ['assets/studio-logo-anim.webm', 'assets/studio-logo-anim.mp4'] };
+export function fillStudioMark(el) {
+  if (!el || el.dataset.filled) return el;
+  el.dataset.filled = '1';
+  const img = new Image();
+  img.alt = STUDIO.name;
+  img.decoding = 'async';
+  const words = h('span', { class: 'studio-words', text: STUDIO.name });
+  el.replaceChildren(words);
+  el.title = 'Made by ' + STUDIO.name;
+  img.onload = () => el.replaceChildren(img);
+  img.src = STUDIO.logo;
+  return el;
+}
+export function studioMark(cls = '') { return fillStudioMark(h('span', { class: 'studio-mark ' + cls })); }

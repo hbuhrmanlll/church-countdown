@@ -16,18 +16,34 @@
   <meta name="apple-mobile-web-app-title" content="Jericho">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="stylesheet" href="css/fonts.css">
-  <link rel="stylesheet" href="css/app.css?v=2.3.0">
-  <script type="module" src="js/main.js?v=2.3.0"></script>
+  <link rel="stylesheet" href="css/app.css?v=2.4.0">
+  <script type="module" src="js/main.js?v=2.4.0"></script>
 </head>
 <body>
   <noscript><p class="noscript">This countdown needs JavaScript turned on.</p></noscript>
 
-  <!-- Splash (editor only). Swap the placeholder for the official Third Heaven Studios logo file. -->
+  <!-- Opening screen, once per visit: the studio logo, then the Jericho title. Click or press any key to skip. -->
   <div id="splash" class="splash" hidden>
-    <div class="splash-inner">
-      <div class="studio-logo" data-placeholder="third-heaven-studios-logo">Third Heaven Studios</div>
-      <p class="splash-app">Jericho</p>
+    <div class="sp-act sp-studio">
+      <video class="sp-video" muted playsinline preload="auto" hidden></video>
+      <img class="sp-logo" alt="HB3, Harry Buhrman" hidden>
+      <div class="studio-logo sp-logo-text">HB3</div>
+      <p class="sp-presents">presents</p>
     </div>
+    <div class="sp-act sp-title" aria-hidden="true">
+      <svg class="sp-mark" viewBox="0 0 120 100">
+        <defs><linearGradient id="spGold" gradientUnits="userSpaceOnUse" x1="0" y1="30" x2="0" y2="95"><stop offset="0" stop-color="#ffe29a"/><stop offset="1" stop-color="#f5c451"/></linearGradient></defs>
+        <path class="sp-ground" d="M6 92h108"/>
+        <path class="sp-tower l" d="M16 92V44l12-12 12 12v48"/>
+        <path class="sp-tower r" d="M80 92V44l12-12 12 12v48"/>
+        <path class="sp-wall a" d="M40 62h40"/>
+        <path class="sp-wall b" d="M40 76h40"/>
+        <path class="sp-gate" d="M53 92V82a7 7 0 0 1 14 0v10"/>
+      </svg>
+      <h1 class="sp-name">Jericho</h1>
+      <p class="sp-tag">Worship screens, step by step</p>
+    </div>
+    <button class="sp-skip" type="button">Skip</button>
   </div>
 
   <!-- ================= EDITOR ================= -->
@@ -37,6 +53,7 @@
         <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18"/><path d="M5 20V10l2-2 2 2v10"/><path d="M15 20V10l2-2 2 2v10"/><path d="M9 14h6"/><path d="M9 17h6"/></svg>
         <span>Jericho</span>
       </a>
+      <span class="studio-mark" data-studio-mark></span>
       <nav class="mode-switch" aria-label="Switch between Timer &amp; Announcements and Worship">
         <a href="#" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16z"/><path d="M12 9v4l2.5 2"/><path d="M10 2h4"/></svg><span>Timer &amp; Announcements</span></a>
         <a href="#worship"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><span>Worship</span></a>
@@ -160,14 +177,14 @@
   <!-- About -->
   <dialog id="aboutDlg" class="dlg" aria-labelledby="aboutTitle">
     <form method="dialog" class="dlg-body">
-      <div class="studio-logo small" data-placeholder="third-heaven-studios-logo">Third Heaven Studios</div>
+      <span class="studio-mark big" data-studio-mark></span>
       <h2 id="aboutTitle">Jericho</h2>
       <p class="muted">Version <span id="verText"></span></p>
       <p>A free presentation app for churches: song words, a countdown with announcements, and a stage screen. Everything is saved on your own computer. There are no accounts, and nothing is stored on a server.</p>
       <p class="muted small">Named for the walls of Jericho (Joshua 6), where God’s people simply followed His plan, step by step.</p>
-      <p>Made by Third Heaven Studios.</p>
+      <p>Made by Harry Buhrman (HB3).</p>
       <p class="muted small">Fonts are used under the SIL Open Font License. See the <a href="https://github.com/hbuhrmanlll/church-countdown" target="_blank" rel="noopener noreferrer">project page</a> for details.</p>
-      <p class="muted small">&copy; <span id="yearText"></span> Third Heaven Studios</p>
+      <p class="muted small">&copy; <span id="yearText"></span> Harry Buhrman</p>
       <p class="update-line" id="updateLine" aria-live="polite"></p>
       <div class="dlg-actions">
         <button class="btn ghost" type="button" id="updateBtn">Check for updates</button>
