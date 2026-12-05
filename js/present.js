@@ -1,25 +1,25 @@
 // Worship mode control screen ("Run the service"): the Schedule on the left,
 // Pre-stage in the middle (get an item ready, click a slide to show it), and
 // On stage on the right (exactly what the projector shows, with Next and Back).
-import { h, selectRow, segRow, switchRow, rangeRow, studioMark, sortable } from './ui.js?v=2.9.0';
-import { FONTS, PALETTES, ANIMS, sanitize } from './config.js?v=2.9.0';
-import { sceneGroups, loadDraft } from './editor.js?v=2.9.0';
-import { mediaPicker } from './mediaui.js?v=2.9.0';
-import { richToolbar, migrateList, plainText } from './richtext.js?v=2.9.0';
-import { mediaUrl, mediaInfo, exportMedia, importMedia, formatSize, cleanGroups } from './media.js?v=2.9.0';
-import { openSlideImport } from './slideimport.js?v=2.9.0';
-import { reguess, guessParts } from './songparts.js?v=2.9.0';
-import { Stage, Clock, unlockAudio, playChime } from './render.js?v=2.9.0';
+import { h, selectRow, segRow, switchRow, rangeRow, studioMark, sortable } from './ui.js?v=2.10.0';
+import { FONTS, PALETTES, ANIMS, sanitize } from './config.js?v=2.10.0';
+import { sceneGroups, loadDraft } from './editor.js?v=2.10.0';
+import { mediaPicker } from './mediaui.js?v=2.10.0';
+import { richToolbar, migrateList, plainText } from './richtext.js?v=2.10.0';
+import { mediaUrl, mediaInfo, exportMedia, importMedia, formatSize, cleanGroups } from './media.js?v=2.10.0';
+import { openSlideImport } from './slideimport.js?v=2.10.0';
+import { reguess, guessParts } from './songparts.js?v=2.10.0';
+import { Stage, Clock, unlockAudio, playChime } from './render.js?v=2.10.0';
 import {
   CHANNEL, PLAN_LIMITS, LIB_LIMITS, LiveView, slidesFor, loadPlan, savePlan, cleanPlan, itemId, lookFor, timerItem, replaceSlideText,
   library, setLibrary, saveLibrary, songById, songFor, itemTitle, isVideoItem, youtubeId, youtubeStart, songSlides, cleanSong, cleanLibrary, migratePlan, parsePasted,
-} from './live.js?v=2.9.0';
-import { logSongUse, songReport, reportCsv, songLog, mergeSongLog, today } from './songlog.js?v=2.9.0';
-import { openFindSong } from './findsong.js?v=2.9.0';
-import { openSchedules, openCheck } from './sunday.js?v=2.9.0';
-import { keepWeek, savedDeckIds, repointSong, schedules, setSchedules } from './schedules.js?v=2.9.0';
-import { openHelp, startTour, tourDone, keysList } from './help.js?v=2.9.0';
-import { FREE_VERSIONS, parseRef, refLabel, getVerses, listKeyBibles, errorText } from './bible.js?v=2.9.0';
+} from './live.js?v=2.10.0';
+import { logSongUse, songReport, reportCsv, songLog, mergeSongLog, today } from './songlog.js?v=2.10.0';
+import { openFindSong } from './findsong.js?v=2.10.0';
+import { openSchedules, openCheck } from './sunday.js?v=2.10.0';
+import { keepWeek, savedDeckIds, repointSong, schedules, setSchedules } from './schedules.js?v=2.10.0';
+import { openHelp, startTour, tourDone, keysList } from './help.js?v=2.10.0';
+import { FREE_VERSIONS, parseRef, refLabel, getVerses, listKeyBibles, errorText } from './bible.js?v=2.10.0';
 
 const toast = (text, action, onAction) => window.dispatchEvent(new CustomEvent('kairos:toast', { detail: { text, action, onAction } }));
 const DRAFT_KEY = 'kairos.draft.v1';
@@ -72,6 +72,7 @@ export class Presenter {
         this.updatePeers();
       } else if (d.type === 'bye') { this.peers[d.role === 'stage' ? 'stage' : 'projector'] = 0; this.updatePeers(); }
       else if (d.type === 'vstatus') { this.vStatus = d; this.updateVideoStatus(); this.updateCaption(); }
+      else if (d.type === 'vended') this.videoEnded(d.seq);
     };
     this.peerT = setInterval(() => this.updatePeers(), 3000);
     window.addEventListener('storage', (e) => { if (e.key === DRAFT_KEY && this.screen === 'countdown') this.loadMonCountdown(); });
@@ -240,6 +241,19 @@ export class Presenter {
     }, 250);
     this.cdStage.update(this.cdLeft, true);
     this.cdRunning = true;
+  }
+
+  // A video on the projector got to its end. Go on to the next item by itself, if that's on.
+  // If the next item is a video too, it starts playing right away.
+  videoEnded(seq) {
+    const it = this.item(this.live.itemId);
+    if (!isVideoItem(it) || seq !== this.vSeq || this.vEndedSeq === seq) return;
+    this.vEndedSeq = seq;
+    if (it.loop) return;
+    if (it.stay || !this.nextInfo().item) { this.vPlaying = false; this.updateVideoStatus(); this.refreshCards(); return; }
+    const next = this.nextInfo().item;
+    this.step(1);
+    toast(isVideoItem(next) ? `The video ended, so “${itemTitle(next).slice(0, 40)}” started playing.` : 'The video ended, so Jericho went on to the next item.');
   }
 
   // Video on the projector: play, pause, start over.
@@ -1296,8 +1310,7 @@ export class Presenter {
           it.media = id;
           if (id && !it.title) { const m = await mediaInfo(id); it.title = m ? m.name : ''; title.value = it.title; }
           changed();
-        } }),
-        h('label', { class: 'switch' }, h('span', { text: 'Play it over and over (loop)' }), checkbox(it.loop, (v) => { it.loop = v; changed(); })));
+        } }));
     } else {
       const url = h('input', { class: 'input', id: 'ytUrl', type: 'url', inputmode: 'url', placeholder: 'Paste the YouTube link here', value: it.yt ? `https://youtu.be/${it.yt}${it.start ? '?t=' + it.start : ''}` : '' });
       const thumb = h('div', { class: 'yt-thumb' });
@@ -1327,8 +1340,34 @@ export class Presenter {
         srcSeg, source),
       h('div', { class: 'video-ctl' }, playB, pauseB, againB),
       this.vStatusEl,
+      this.videoEndBox(it, changed),
     );
     this.updateVideoStatus();
+  }
+
+  // What happens when the video ends: go to the next item (the default), stay, or loop.
+  videoEndBox(it, changed) {
+    const i = this.plan.items.findIndex((x) => x.id === it.id);
+    const nextIt = this.plan.items.slice(i + 1).find((x) => slidesFor(x).length);
+    const hint = h('p', { class: 'hint' });
+    let autoBox = null;
+    const fill = () => {
+      autoBox.disabled = it.loop;
+      autoBox.closest('label').classList.toggle('off', it.loop);
+      hint.textContent = it.loop
+        ? 'It plays over and over until you press Next.'
+        : it.stay ? 'Off. When it ends, the last frame stays on the screen until you press Next.'
+          : !nextIt ? 'There’s nothing after this video in the Schedule yet, so it just stops at the end.'
+            : isVideoItem(nextIt) ? `When it ends, “${itemTitle(nextIt).slice(0, 50)}” starts playing by itself.`
+              : `When it ends, “${itemTitle(nextIt).slice(0, 50)}” goes on the screen by itself.`;
+    };
+    autoBox = checkbox(!it.stay, (on) => { it.stay = !on; changed(); fill(); });
+    const box = h('div', { class: 'ps-note auto-next' },
+      h('label', { class: 'switch' }, h('span', { text: 'When it ends, go to the next item by itself' }), autoBox),
+      h('label', { class: 'switch' }, h('span', { text: 'Play it over and over (loop)' }), checkbox(it.loop, (v) => { it.loop = v; changed(); fill(); })),
+      hint);
+    fill();
+    return box;
   }
 
   updateVideoStatus() {
@@ -1788,6 +1827,10 @@ export class Projector {
     try { this.chan?.postMessage(msg); } catch { /* closed */ }
   }
 
+  sendEnded() {
+    try { this.chan?.postMessage({ type: 'vended', seq: this.vState ? this.vState.seq : -1 }); } catch { /* closed */ }
+  }
+
   ytCmd(func, args = []) {
     try { this.vEl?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args }), 'https://www.youtube-nocookie.com'); } catch { /* not ready */ }
   }
@@ -1803,7 +1846,14 @@ export class Projector {
     if (!info) return;
     if (typeof info.currentTime === 'number') this.yt.t = info.currentTime;
     if (typeof info.duration === 'number') this.yt.dur = info.duration;
-    if (typeof info.playerState === 'number') this.yt.state = info.playerState;
+    if (typeof info.playerState === 'number') {
+      const was = this.yt.state;
+      this.yt.state = info.playerState;
+      // 0 means the YouTube video got to its end.
+      if (info.playerState === 0 && was !== 0) {
+        if (this.vState?.loop) { this.ytCmd('seekTo', [this.vState.start || 0, true]); this.ytCmd('playVideo'); } else this.sendEnded();
+      }
+    }
     const now = Date.now();
     if (now - (this.yt.sent || 0) > 700) { this.yt.sent = now; this.report(this.yt.blocked && this.yt.state !== 1 ? 'Click the projector window once so the video can play with sound.' : ''); }
   }
@@ -1838,7 +1888,7 @@ export class Projector {
         el.src = url;
         let last = 0;
         el.ontimeupdate = () => { const n = Date.now(); if (n - last > 700) { last = n; this.report(el.muted ? 'Click the projector window once to turn the sound on.' : ''); } };
-        el.onended = () => this.report('');
+        el.onended = () => { this.report(''); this.sendEnded(); };
         el.onerror = () => this.report("This video file can't be played. MP4 (H.264) works best.");
         this.vEl = el;
         this.vSeqDone = -1;

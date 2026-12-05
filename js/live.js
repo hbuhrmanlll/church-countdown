@@ -1,9 +1,9 @@
 // Shared pieces for Worship mode: the lyric screen, lyric splitting, and the
 // saved service plan. Used by the control screen and the projector window.
-import { SceneRunner } from './scenes.js?v=2.9.0';
-import { mediaUrl } from './media.js?v=2.9.0';
-import { FONTS, PALETTES, SCENE_LIST, ANIMS, animFrames, cleanBg, mediaId } from './config.js?v=2.9.0';
-import { parseRef, refLabel } from './bible.js?v=2.9.0';
+import { SceneRunner } from './scenes.js?v=2.10.0';
+import { mediaUrl } from './media.js?v=2.10.0';
+import { FONTS, PALETTES, SCENE_LIST, ANIMS, animFrames, cleanBg, mediaId } from './config.js?v=2.10.0';
+import { parseRef, refLabel } from './bible.js?v=2.10.0';
 
 export const CHANNEL = 'kairos-live';
 const PLAN_KEY = 'kairos.service.v1';
@@ -297,6 +297,8 @@ export function cleanPlan(input) {
       yt: typeof x.yt === 'string' && /^[\w-]{11}$/.test(x.yt) ? x.yt : '',
       start: num(x.start, 0, 0, 86400),
       loop: x.loop === true,
+      // Videos: when one ends, go on to the next item by itself, unless this is turned on.
+      stay: x.stay === true,
     })),
     // When the countdown hits zero, go on to the next item (like the first song) by itself.
     autoNext: c.autoNext !== false,

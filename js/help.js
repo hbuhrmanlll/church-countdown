@@ -1,5 +1,5 @@
 // Help page and the first-time tour for the Worship screen.
-import { h } from './ui.js?v=2.9.0';
+import { h } from './ui.js?v=2.10.0';
 
 const TOUR_KEY = 'jericho.tour.v1';
 
