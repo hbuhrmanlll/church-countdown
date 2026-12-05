@@ -1,5 +1,5 @@
 // Starting points. All wording is original or a short, common phrase.
-import { defaultConfig, defaultText, sanitize, PALETTES } from './config.js?v=2.12.0';
+import { defaultConfig, defaultText, sanitize, PALETTES } from './config.js?v=2.12.2';
 
 const pal = (id) => {
   const p = PALETTES.find((x) => x.id === id);

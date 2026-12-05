@@ -1,10 +1,10 @@
 // Starts the app: picks editor or display from the link, and wires shared bits.
-import { APP_VERSION, decodeConfig, encodeConfig, sanitize } from './config.js?v=2.12.0';
-import { Stage, Clock, unlockAudio, audioReady, playChime } from './render.js?v=2.12.0';
-import { Editor, loadDraft } from './editor.js?v=2.12.0';
-import { TEMPLATES } from './templates.js?v=2.12.0';
-import { STUDIO, fillStudioMark } from './ui.js?v=2.12.0';
-import { openHelp } from './help.js?v=2.12.0';
+import { APP_VERSION, decodeConfig, encodeConfig, sanitize } from './config.js?v=2.12.2';
+import { Stage, Clock, unlockAudio, audioReady, playChime } from './render.js?v=2.12.2';
+import { Editor, loadDraft } from './editor.js?v=2.12.2';
+import { TEMPLATES } from './templates.js?v=2.12.2';
+import { STUDIO, fillStudioMark } from './ui.js?v=2.12.2';
+import { openHelp } from './help.js?v=2.12.2';
 
 const $ = (id) => document.getElementById(id);
 let editor = null;
@@ -299,7 +299,7 @@ async function route() {
   if (!hash) { history.replaceState(null, '', '#worship'); hash = 'worship'; }
   // Worship mode: the control screen and the projector window.
   if (hash === 'lower') {
-    const { LowerThird } = await import('./lowerthird.js?v=2.12.0');
+    const { LowerThird } = await import('./lowerthird.js?v=2.12.2');
     if (display) { display.destroy(); display = null; $('display').hidden = true; }
     if (editor) { $('editor').hidden = true; editor.stage.stop(); }
     if (presenter) presenter.hide();
@@ -310,7 +310,7 @@ async function route() {
   }
   $('lowerView').hidden = true;
   if (hash === 'stage') {
-    const { StageScreen } = await import('./stagescreen.js?v=2.12.0');
+    const { StageScreen } = await import('./stagescreen.js?v=2.12.2');
     if (display) { display.destroy(); display = null; $('display').hidden = true; }
     if (editor) { $('editor').hidden = true; editor.stage.stop(); }
     if (presenter) presenter.hide();
@@ -321,7 +321,7 @@ async function route() {
   }
   $('stageView').hidden = true;
   if (hash === 'worship' || hash === 'output') {
-    const { Presenter, Projector } = await import('./present.js?v=2.12.0');
+    const { Presenter, Projector } = await import('./present.js?v=2.12.2');
     if (display) { display.destroy(); display = null; $('display').hidden = true; }
     if (editor) { $('editor').hidden = true; editor.stage.stop(); }
     $('errorView').hidden = true;

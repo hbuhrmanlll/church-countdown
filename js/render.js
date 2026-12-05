@@ -2,10 +2,10 @@
 // Used by both the editor preview and the full-screen display, so what you
 // see in the editor is what shows on the screen.
 
-import { FONTS, splitTime, weeklyTarget, animFrames } from './config.js?v=2.12.0';
-import { renderRich, listToText } from './richtext.js?v=2.12.0';
-import { mediaUrl } from './media.js?v=2.12.0';
-import { SceneRunner, hexToRgb } from './scenes.js?v=2.12.0';
+import { FONTS, splitTime, weeklyTarget, animFrames } from './config.js?v=2.12.2';
+import { renderRich, listToText } from './richtext.js?v=2.12.2';
+import { mediaUrl } from './media.js?v=2.12.2';
+import { SceneRunner, hexToRgb } from './scenes.js?v=2.12.2';
 
 const el = (tag, cls) => { const e = document.createElement(tag); if (cls) e.className = cls; return e; };
 

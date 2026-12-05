@@ -1,31 +1,34 @@
 // Worship mode control screen ("Run the service"): the Schedule on the left,
 // Pre-stage in the middle (get an item ready, click a slide to show it), and
 // On stage on the right (exactly what the projector shows, with Next and Back).
-import { h, selectRow, segRow, switchRow, rangeRow, studioMark, sortable } from './ui.js?v=2.12.0';
-import { FONTS, PALETTES, ANIMS, sanitize } from './config.js?v=2.12.0';
-import { sceneGroups, loadDraft } from './editor.js?v=2.12.0';
-import { mediaPicker } from './mediaui.js?v=2.12.0';
-import { richToolbar, migrateList, plainText } from './richtext.js?v=2.12.0';
-import { mediaUrl, mediaInfo, exportMedia, importMedia, formatSize, cleanGroups } from './media.js?v=2.12.0';
-import { openSlideImport } from './slideimport.js?v=2.12.0';
-import { reguess, guessParts } from './songparts.js?v=2.12.0';
-import { Stage, Clock, unlockAudio, playChime } from './render.js?v=2.12.0';
+import { h, selectRow, segRow, switchRow, rangeRow, studioMark, sortable } from './ui.js?v=2.12.2';
+import { FONTS, PALETTES, ANIMS, sanitize } from './config.js?v=2.12.2';
+import { sceneGroups, loadDraft } from './editor.js?v=2.12.2';
+import { mediaPicker } from './mediaui.js?v=2.12.2';
+import { richToolbar, migrateList, plainText } from './richtext.js?v=2.12.2';
+import { mediaUrl, mediaInfo, exportMedia, importMedia, formatSize, cleanGroups } from './media.js?v=2.12.2';
+import { openSlideImport } from './slideimport.js?v=2.12.2';
+import { reguess, guessParts } from './songparts.js?v=2.12.2';
+import { Stage, Clock, unlockAudio, playChime } from './render.js?v=2.12.2';
 import {
   CHANNEL, PLAN_LIMITS, LIB_LIMITS, LiveView, slidesFor, loadPlan, savePlan, cleanPlan, itemId, lookFor, timerItem, replaceSlideText,
   library, setLibrary, saveLibrary, songById, songFor, itemTitle, isVideoItem, youtubeId, youtubeStart, songSlides, cleanSong, cleanLibrary, migratePlan, parsePasted,
-} from './live.js?v=2.12.0';
-import { logSongUse, songReport, reportCsv, songLog, mergeSongLog, today } from './songlog.js?v=2.12.0';
-import { openFindSong } from './findsong.js?v=2.12.0';
-import { openSchedules, openCheck } from './sunday.js?v=2.12.0';
-import { keepWeek, savedDeckIds, repointSong, schedules, setSchedules } from './schedules.js?v=2.12.0';
-import { openHelp, startTour, tourDone, keysList } from './help.js?v=2.12.0';
-import { FREE_VERSIONS, parseRef, refLabel, getVerses, listKeyBibles, errorText } from './bible.js?v=2.12.0';
+} from './live.js?v=2.12.2';
+import { logSongUse, songReport, reportCsv, songLog, mergeSongLog, today } from './songlog.js?v=2.12.2';
+import { openFindSong } from './findsong.js?v=2.12.2';
+import { openSchedules, openCheck } from './sunday.js?v=2.12.2';
+import { keepWeek, savedDeckIds, repointSong, schedules, setSchedules } from './schedules.js?v=2.12.2';
+import { openHelp, startTour, tourDone, keysList } from './help.js?v=2.12.2';
+import { FREE_VERSIONS, parseRef, refLabel, getVerses, listKeyBibles, errorText } from './bible.js?v=2.12.2';
 
 const toast = (text, action, onAction) => window.dispatchEvent(new CustomEvent('kairos:toast', { detail: { text, action, onAction } }));
 const DRAFT_KEY = 'kairos.draft.v1';
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const fontOptions = Object.entries(FONTS).filter(([k]) => k !== 'greatvibes').map(([k, f]) => ({ value: k, label: f.name }));
+// The regular YouTube player, so a signed-in YouTube Premium account can skip ads.
+const YT_ORIGIN = 'https://www.youtube.com';
+const YT_ORIGINS = ['https://www.youtube.com', 'https://www.youtube-nocookie.com'];
 const KIND = { song: 'Song', text: 'Words', video: 'Video', youtube: 'YouTube video', timer: 'Countdown and announcements', verse: 'Bible verse', deck: 'Slides' };
 
 export class Presenter {
@@ -1832,28 +1835,40 @@ export class Projector {
   }
 
   ytCmd(func, args = []) {
-    try { this.vEl?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args }), 'https://www.youtube-nocookie.com'); } catch { /* not ready */ }
+    try { this.vEl?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args }), YT_ORIGIN); } catch { /* not ready */ }
+  }
+
+  // The video got to its end: loop it, or tell the Worship window so it can go on to the next item.
+  ytEnded() {
+    if (!this.yt || this.yt.endedSeq === this.vState?.seq) return;
+    if (this.vState?.loop) { this.ytCmd('seekTo', [this.vState.start || 0, true]); this.ytCmd('playVideo'); return; }
+    this.yt.endedSeq = this.vState?.seq;
+    this.sendEnded();
+  }
+
+  ytState(n) {
+    const was = this.yt.state;
+    this.yt.state = n;
+    // 0 means the YouTube video got to its end. A new play (1) after that can end again.
+    if (n === 1 && this.yt.endedSeq === this.vState?.seq && was === 0) this.yt.endedSeq = -1;
+    if (n === 0 && was !== 0) this.ytEnded();
   }
 
   onYt(e) {
-    if (e.origin !== 'https://www.youtube-nocookie.com' || !this.yt || !this.vEl || e.source !== this.vEl.contentWindow) return;
+    if (!YT_ORIGINS.includes(e.origin) || !this.yt || !this.vEl || e.source !== this.vEl.contentWindow) return;
     let d;
     try { d = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch { return; }
     if (!d || typeof d !== 'object') return;
     if (d.event === 'onReady' || d.event === 'initialDelivery') this.ytApply();
     if (d.event === 'onError') { this.report("YouTube won't let this video play outside YouTube. Try another video, or use a saved video file."); return; }
+    if (d.event === 'onStateChange' && typeof d.info === 'number') { this.ytState(d.info); return; }
     const info = d.info && typeof d.info === 'object' ? d.info : null;
     if (!info) return;
     if (typeof info.currentTime === 'number') this.yt.t = info.currentTime;
     if (typeof info.duration === 'number') this.yt.dur = info.duration;
-    if (typeof info.playerState === 'number') {
-      const was = this.yt.state;
-      this.yt.state = info.playerState;
-      // 0 means the YouTube video got to its end.
-      if (info.playerState === 0 && was !== 0) {
-        if (this.vState?.loop) { this.ytCmd('seekTo', [this.vState.start || 0, true]); this.ytCmd('playVideo'); } else this.sendEnded();
-      }
-    }
+    if (typeof info.playerState === 'number') this.ytState(info.playerState);
+    // Backup: if the player sits at the very end and stops moving, count it as ended too.
+    if (this.yt.dur > 1 && this.yt.t >= this.yt.dur - 0.6 && this.yt.state !== 1 && this.yt.state !== 3) this.ytEnded();
     const now = Date.now();
     if (now - (this.yt.sent || 0) > 700) { this.yt.sent = now; this.report(this.yt.blocked && this.yt.state !== 1 ? 'Click the projector window once so the video can play with sound.' : ''); }
   }
@@ -1897,13 +1912,16 @@ export class Projector {
         if (!navigator.onLine) { this.report('No internet right now, so YouTube videos cannot play. A saved video file works without internet.'); this.vidBox.hidden = true; this.vKey = ''; return; }
         const el = h('iframe', {
           class: 'out-yt', title: 'YouTube video', allow: 'autoplay; encrypted-media; picture-in-picture', referrerpolicy: 'strict-origin-when-cross-origin',
-          src: `https://www.youtube-nocookie.com/embed/${v.ref}?autoplay=${v.playing ? 1 : 0}&controls=0&rel=0&playsinline=1&enablejsapi=1&start=${Math.floor(v.start)}&origin=${encodeURIComponent(location.origin)}`,
+          src: `${YT_ORIGIN}/embed/${v.ref}?autoplay=${v.playing ? 1 : 0}&controls=0&rel=0&playsinline=1&enablejsapi=1&start=${Math.floor(v.start)}&origin=${encodeURIComponent(location.origin)}`,
         });
         this.yt = { seq: v.seq, t: 0, dur: 0, state: -1 };
         el.addEventListener('load', () => {
           // Ask the YouTube player to tell us its time, so the control screen can show it.
-          const hello = () => { try { el.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), 'https://www.youtube-nocookie.com'); } catch { /* ignore */ } };
+          const hello = () => { try { el.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), YT_ORIGIN); } catch { /* ignore */ } };
           hello();
+          // Ask the player to tell us when it plays, pauses, or ends.
+          this.ytCmd('addEventListener', ['onStateChange']);
+          this.ytCmd('addEventListener', ['onError']);
           clearInterval(this.ytPoll);
           this.ytPoll = setInterval(hello, 2000);
           setTimeout(() => { if (this.yt && this.vState?.playing && this.yt.state !== 1) { this.yt.blocked = true; this.report('Click the projector window once so the video can play with sound.'); } }, 4000);
