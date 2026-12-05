@@ -1,24 +1,24 @@
 // Worship mode control screen ("Run the service"): the Schedule on the left,
 // Pre-stage in the middle (get an item ready, click a slide to show it), and
 // On stage on the right (exactly what the projector shows, with Next and Back).
-import { h, selectRow, studioMark } from './ui.js?v=2.5.0';
-import { FONTS, PALETTES, ANIMS, sanitize } from './config.js?v=2.5.0';
-import { sceneGroups, loadDraft } from './editor.js?v=2.5.0';
-import { mediaPicker } from './mediaui.js?v=2.5.0';
-import { mediaUrl, mediaInfo, exportMedia, importMedia, formatSize, cleanGroups } from './media.js?v=2.5.0';
-import { openSlideImport } from './slideimport.js?v=2.5.0';
-import { reguess, guessParts } from './songparts.js?v=2.5.0';
-import { Stage, Clock, unlockAudio, playChime } from './render.js?v=2.5.0';
+import { h, selectRow, studioMark } from './ui.js?v=2.6.0';
+import { FONTS, PALETTES, ANIMS, sanitize } from './config.js?v=2.6.0';
+import { sceneGroups, loadDraft } from './editor.js?v=2.6.0';
+import { mediaPicker } from './mediaui.js?v=2.6.0';
+import { mediaUrl, mediaInfo, exportMedia, importMedia, formatSize, cleanGroups } from './media.js?v=2.6.0';
+import { openSlideImport } from './slideimport.js?v=2.6.0';
+import { reguess, guessParts } from './songparts.js?v=2.6.0';
+import { Stage, Clock, unlockAudio, playChime } from './render.js?v=2.6.0';
 import {
   CHANNEL, PLAN_LIMITS, LIB_LIMITS, LiveView, slidesFor, loadPlan, savePlan, cleanPlan, itemId, lookFor, timerItem, replaceSlideText,
   library, setLibrary, saveLibrary, songById, songFor, itemTitle, isVideoItem, youtubeId, youtubeStart, songSlides, cleanSong, cleanLibrary, migratePlan, parsePasted,
-} from './live.js?v=2.5.0';
-import { logSongUse, songReport, reportCsv, songLog, mergeSongLog, today } from './songlog.js?v=2.5.0';
-import { openFindSong } from './findsong.js?v=2.5.0';
-import { openSchedules, openCheck } from './sunday.js?v=2.5.0';
-import { keepWeek, savedDeckIds, repointSong, schedules, setSchedules } from './schedules.js?v=2.5.0';
-import { openHelp, startTour, tourDone, keysList } from './help.js?v=2.5.0';
-import { FREE_VERSIONS, parseRef, refLabel, getVerses, listKeyBibles, errorText } from './bible.js?v=2.5.0';
+} from './live.js?v=2.6.0';
+import { logSongUse, songReport, reportCsv, songLog, mergeSongLog, today } from './songlog.js?v=2.6.0';
+import { openFindSong } from './findsong.js?v=2.6.0';
+import { openSchedules, openCheck } from './sunday.js?v=2.6.0';
+import { keepWeek, savedDeckIds, repointSong, schedules, setSchedules } from './schedules.js?v=2.6.0';
+import { openHelp, startTour, tourDone, keysList } from './help.js?v=2.6.0';
+import { FREE_VERSIONS, parseRef, refLabel, getVerses, listKeyBibles, errorText } from './bible.js?v=2.6.0';
 
 const toast = (text, action, onAction) => window.dispatchEvent(new CustomEvent('kairos:toast', { detail: { text, action, onAction } }));
 const DRAFT_KEY = 'kairos.draft.v1';
