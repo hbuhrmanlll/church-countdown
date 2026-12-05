@@ -4,9 +4,9 @@
 // green so only the bar sits on top of your camera shot.
 // (OBS's own Browser source can't hear this app, because OBS runs its own
 // separate browser. Window Capture of this window always works.)
-import { h } from './ui.js?v=2.13.1';
-import { CHANNEL, cleanPlan } from './live.js?v=2.13.1';
-import { FONTS } from './config.js?v=2.13.1';
+import { h } from './ui.js?v=2.13.2';
+import { CHANNEL, cleanPlan } from './live.js?v=2.13.2';
+import { FONTS } from './config.js?v=2.13.2';
 
 const KEY = 'jericho.lower.v1';
 const BGS = [['green', 'Green', '#00b140'], ['blue', 'Blue', '#0047bb'], ['black', 'Black', '#000000'], ['clear', 'See-through', 'transparent']];
