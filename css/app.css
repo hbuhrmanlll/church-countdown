@@ -1060,3 +1060,5 @@ details.how-more { margin: 0 0 14px; }
 details.how-more > .group { padding: 0 16px 8px; border: 0; margin: 0; }
 .loop-chip > span:empty { display: none; }
 .loop-chip:has(> span:empty) { padding: 4px; }
+.slide-row.sel { border-color: var(--gold); }
+.slide-row.sel .slide-num { background: var(--gold); color: var(--gold-ink); }

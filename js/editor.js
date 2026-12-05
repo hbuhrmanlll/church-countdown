@@ -664,15 +664,20 @@ export class Editor {
       this.commit(true, true);
       this.flashHint(`Moved to spot ${to + 1}.`);
     } });
-    const cur = Math.min(this.slideSel || 0, sl.list.length - 1);
+    // Click the open slide's top bar (or Close) to fold it back into the list.
+    const sel = Math.min(this.slideSel || 0, sl.list.length - 1);
+    const cur = this.slideClosed ? -1 : sel;
+    const close = () => { this.slideClosed = true; this.renderPane(); };
     const pick = (i) => {
+      if (i === cur) { close(); return; }
+      this.slideClosed = false;
       this.slideSel = i; this.renderPane(); this.syncSlidePreview(); this.replaySlide();
       setTimeout(() => { document.querySelector('.slide-item.on')?.scrollIntoView({ block: 'nearest' }); document.getElementById('slT')?.focus({ preventScroll: true }); }, 30);
     };
     sl.list.forEach((s, i) => {
       if (i !== cur) {
         // Closed slides are one tidy line. Click to open one.
-        list.append(h('button', { class: 'slide-row', type: 'button', 'aria-label': `Edit slide ${i + 1}: ${s.title || 'no big words'}`, onclick: () => pick(i) },
+        list.append(h('button', { class: 'slide-row' + (i === sel ? ' sel' : ''), type: 'button', 'aria-label': `Edit slide ${i + 1}: ${s.title || 'no big words'}`, title: i === sel ? 'Showing in the preview. Click to open it.' : undefined, onclick: () => pick(i) },
           h('span', { class: 'drag-grip', 'aria-hidden': 'true', title: 'Drag to move', text: '⠿' }), h('span', { class: 'slide-num', text: String(i + 1) }),
           h('span', { class: 'slide-txt' }, h('b', { text: s.title || (s.bg && s.bg.scene === 'photo' ? 'Picture slide' : '(no big words)') }), s.body ? h('small', { text: s.body }) : null)));
         return;
@@ -712,13 +717,14 @@ export class Editor {
         this.slideLook(s));
       look.addEventListener('toggle', () => { this.slideLookOpen = look.open; });
       list.append(h('div', { class: 'slide-item on' },
-        h('div', { class: 'slide-head', title: 'Drag here to move this slide' },
+        h('div', { class: 'slide-head', title: 'Click to close this slide, or drag to move it', onclick: (e) => { if (!e.target.closest('.btn')) close(); } },
           h('span', { class: 'drag-grip', 'aria-hidden': 'true', title: 'Drag to move', text: '⠿' }), h('span', { class: 'slide-num', text: String(i + 1) }),
           h('b', { text: 'Editing slide ' + (i + 1) }),
           h('span', { class: 'spacer' }),
           h('button', { class: 'btn small ghost icon', type: 'button', 'aria-label': 'Move this slide up', title: 'Move up', disabled: i === 0, onclick: () => move(-1), text: '↑' }),
           h('button', { class: 'btn small ghost icon', type: 'button', 'aria-label': 'Move this slide down', title: 'Move down', disabled: i === sl.list.length - 1, onclick: () => move(1), text: '↓' }),
           h('button', { class: 'btn small ghost danger', type: 'button', text: 'Remove', onclick: remove }),
+          h('button', { class: 'btn small ghost', type: 'button', text: 'Close ˄', 'aria-label': 'Close this slide', onclick: close }),
         ),
         h('label', { for: 'slT', class: 'mini-lab', text: 'Big words' }), title,
         h('label', { for: 'slB', class: 'mini-lab', text: 'Details (optional)' }), body, fitNote, this.slideFormat(s),
@@ -732,6 +738,7 @@ export class Editor {
       onclick: () => {
         sl.list.push({ title: '', body: '' });
         this.slideSel = sl.list.length - 1;
+        this.slideClosed = false;
         this.commit(true, true);
         setTimeout(() => document.getElementById('slT')?.focus(), 30);
       },
@@ -743,6 +750,7 @@ export class Editor {
         if (!id) return;
         const m = this.cfg.bg;
         sl.list.push({ title: '', body: '', bg: { scene: 'photo', palette: m.palette, base: m.base, c1: m.c1, c2: m.c2, c3: m.c3, media: id, fit: 'contain' } });
+        this.slideClosed = false;
         this.slideSel = sl.list.length - 1;
         this.commit(true, true);
         this.syncSlidePreview();
