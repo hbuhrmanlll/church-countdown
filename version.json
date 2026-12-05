@@ -1,1 +1,1 @@
-{"version": "2.5.0", "notes": "Announcement slides: Background and animation stays open until you close it, big words and details can be much longer (they shrink to fit), and any slide can have its own time."}
+{"version": "2.6.0", "notes": "Announcement slides: Details can be bullets or numbers, with their own font, size and bold, to make them easier to read."}

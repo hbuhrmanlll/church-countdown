@@ -2,7 +2,7 @@
 // Everything that comes from a link is treated as untrusted and rebuilt from
 // known-good values. Nothing from a link is ever inserted as HTML.
 
-export const APP_VERSION = '2.5.0';
+export const APP_VERSION = '2.6.0';
 
 export const FONTS = {
   outfit: { name: 'Outfit', css: "'Outfit', system-ui, sans-serif", weights: [300, 400, 500, 600, 700, 800] },
@@ -301,6 +301,10 @@ export function sanitize(input) {
       bg: cleanBg(x.bg),
       anim: x.anim === '' || x.anim == null ? '' : oneOf(x.anim, ENUMS.anim, ''),
       secs: x.secs ? Math.round(num(x.secs, 0, 2, 600)) : 0,
+      list: oneOf(x.list, ['', 'bullet', 'number'], ''),
+      bfont: x.bfont ? oneOf(x.bfont, ENUMS.fonts, '') : '',
+      bsize: oneOf(x.bsize, ['s', 'm', 'l'], 'm'),
+      bbold: bool(x.bbold, false),
     }))
     : ds.list;
   const timerFont = oneOf(tm.font, ENUMS.fonts, d.timer.font);

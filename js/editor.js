@@ -2,13 +2,13 @@
 import {
   FONTS, SCENE_LIST, PALETTES, LIMITS, WEEKDAYS, APP_VERSION,
   defaultText, sanitize, encodeConfig, localTimeZone, weeklyTarget, ANIMS,
-} from './config.js?v=2.5.0';
-import { Stage, Clock, unlockAudio, playChime } from './render.js?v=2.5.0';
-import { renderStill, hexToRgb } from './scenes.js?v=2.5.0';
-import { mediaPicker, chooseFile } from './mediaui.js?v=2.5.0';
-import { TEMPLATES } from './templates.js?v=2.5.0';
-import qrcode from './vendor/qrcode.js?v=2.5.0';
-import { h, group, rangeRow, colorRow, selectRow, seg, segRow, switchRow, textRow, row, contrast } from './ui.js?v=2.5.0';
+} from './config.js?v=2.6.0';
+import { Stage, Clock, unlockAudio, playChime } from './render.js?v=2.6.0';
+import { renderStill, hexToRgb } from './scenes.js?v=2.6.0';
+import { mediaPicker, chooseFile } from './mediaui.js?v=2.6.0';
+import { TEMPLATES } from './templates.js?v=2.6.0';
+import qrcode from './vendor/qrcode.js?v=2.6.0';
+import { h, group, rangeRow, colorRow, selectRow, seg, segRow, switchRow, textRow, row, contrast } from './ui.js?v=2.6.0';
 
 const DRAFT_KEY = 'kairos.draft.v1';
 const $ = (id) => document.getElementById(id);
@@ -701,7 +701,7 @@ export class Editor {
           h('button', { class: 'btn small ghost danger', type: 'button', text: 'Remove', onclick: remove }),
         ),
         h('label', { for: 'slT', class: 'mini-lab', text: 'Big words' }), title,
-        h('label', { for: 'slB', class: 'mini-lab', text: 'Details (optional)' }), body, fitNote,
+        h('label', { for: 'slB', class: 'mini-lab', text: 'Details (optional)' }), body, fitNote, this.slideFormat(s),
         this.slideTime(s),
         look,
       ));
@@ -801,6 +801,17 @@ export class Editor {
       segRow('Small timer on announcements', { options: [{ value: 'bottom', label: 'Bottom' }, { value: 'right', label: 'Corner' }, { value: 'top', label: 'Top' }], get: () => sl.bar, set: (v) => { sl.bar = v; this.commit(true); } }),
       textRow('Words before the small timer', { max: LIMITS.maxLabelLen * 2, get: () => sl.label, set: (v, f) => { sl.label = v; this.commit(f); } }),
     );
+  }
+
+  // Make the details easier to read: a list, a font, a size, and bold.
+  slideFormat(s) {
+    const set = (k) => (v) => { s[k] = v; this.commit(true, k === 'list'); this.replaySlide(); };
+    return h('div', { class: 'slide-fmt', role: 'group', 'aria-label': 'How the details look' },
+      segRow('List', { options: [{ value: '', label: 'None' }, { value: 'bullet', label: '• Bullets' }, { value: 'number', label: '1. Numbers' }], get: () => s.list || '', set: set('list') }),
+      selectRow('Font', { options: [{ group: 'Default', items: [{ value: '', label: 'Easy to read (default)' }] }, ...fontOptions], get: () => s.bfont || '', set: set('bfont') }),
+      segRow('Size', { options: [{ value: 's', label: 'Smaller' }, { value: 'm', label: 'Normal' }, { value: 'l', label: 'Bigger' }], get: () => s.bsize || 'm', set: set('bsize') }),
+      switchRow('Bold', { get: () => !!s.bbold, set: set('bbold') }),
+      s.list ? h('p', { class: 'hint', text: 'Each line in Details becomes its own bullet. Press Enter to start a new one.' }) : null);
   }
 
   // How long one slide stays up. Off means it uses the main time.

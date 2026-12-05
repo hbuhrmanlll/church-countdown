@@ -1,9 +1,9 @@
 // Starts the app: picks editor or display from the link, and wires shared bits.
-import { APP_VERSION, decodeConfig, encodeConfig } from './config.js?v=2.5.0';
-import { Stage, Clock, unlockAudio, audioReady, playChime } from './render.js?v=2.5.0';
-import { Editor, loadDraft } from './editor.js?v=2.5.0';
-import { TEMPLATES } from './templates.js?v=2.5.0';
-import { STUDIO, fillStudioMark } from './ui.js?v=2.5.0';
+import { APP_VERSION, decodeConfig, encodeConfig } from './config.js?v=2.6.0';
+import { Stage, Clock, unlockAudio, audioReady, playChime } from './render.js?v=2.6.0';
+import { Editor, loadDraft } from './editor.js?v=2.6.0';
+import { TEMPLATES } from './templates.js?v=2.6.0';
+import { STUDIO, fillStudioMark } from './ui.js?v=2.6.0';
 
 const $ = (id) => document.getElementById(id);
 let editor = null;
@@ -239,7 +239,7 @@ async function route() {
   const hash = location.hash.slice(1);
   // Worship mode: the control screen and the projector window.
   if (hash === 'lower') {
-    const { LowerThird } = await import('./lowerthird.js?v=2.5.0');
+    const { LowerThird } = await import('./lowerthird.js?v=2.6.0');
     if (display) { display.destroy(); display = null; $('display').hidden = true; }
     if (editor) { $('editor').hidden = true; editor.stage.stop(); }
     if (presenter) presenter.hide();
@@ -250,7 +250,7 @@ async function route() {
   }
   $('lowerView').hidden = true;
   if (hash === 'stage') {
-    const { StageScreen } = await import('./stagescreen.js?v=2.5.0');
+    const { StageScreen } = await import('./stagescreen.js?v=2.6.0');
     if (display) { display.destroy(); display = null; $('display').hidden = true; }
     if (editor) { $('editor').hidden = true; editor.stage.stop(); }
     if (presenter) presenter.hide();
@@ -261,7 +261,7 @@ async function route() {
   }
   $('stageView').hidden = true;
   if (hash === 'worship' || hash === 'output') {
-    const { Presenter, Projector } = await import('./present.js?v=2.5.0');
+    const { Presenter, Projector } = await import('./present.js?v=2.6.0');
     if (display) { display.destroy(); display = null; $('display').hidden = true; }
     if (editor) { $('editor').hidden = true; editor.stage.stop(); }
     $('errorView').hidden = true;
