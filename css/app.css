@@ -1137,3 +1137,16 @@ details.how-more > .group { padding: 0 16px 8px; border: 0; margin: 0; }
 .ps-name h1 { cursor: text; }
 .ps-name .rename-btn { opacity: .8; }
 .ps-rename { font: 600 24px/1.2 var(--display); min-width: min(420px, 60vw); flex: 1; }
+/* v2.13.2: one click starts the projector (full screen + video sound) */
+.out-start {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 6; max-width: min(620px, 86vw);
+  display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 26px 32px; border-radius: 18px; cursor: pointer;
+  background: rgba(12,14,28,.88); border: 2px solid var(--gold); color: #fff; font: 500 16px/1.45 var(--ui); text-align: center;
+}
+.out-start b { font-size: 24px; }
+.out-start[hidden] { display: none; }
+.output.idle .out-start { cursor: pointer; }
+.out-yt { pointer-events: none; }
+.proj-pill.wait { border-style: solid; border-color: rgba(245,197,66,.55); background: rgba(245,197,66,.12); color: #fde7a6; }
+.proj-pill.wait i { border-radius: 2px; background: none; }
+.output:has(.out-start:not([hidden])) .out-hint { display: none; }

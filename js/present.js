@@ -1,25 +1,25 @@
 // Worship mode control screen ("Run the service"): the Schedule on the left,
 // Pre-stage in the middle (get an item ready, click a slide to show it), and
 // On stage on the right (exactly what the projector shows, with Next and Back).
-import { h, selectRow, segRow, switchRow, rangeRow, studioMark, sortable } from './ui.js?v=2.13.1';
-import { FONTS, PALETTES, ANIMS, sanitize } from './config.js?v=2.13.1';
-import { sceneGroups, loadDraft } from './editor.js?v=2.13.1';
-import { mediaPicker } from './mediaui.js?v=2.13.1';
-import { richToolbar, migrateList, plainText } from './richtext.js?v=2.13.1';
-import { mediaUrl, mediaInfo, exportMedia, importMedia, formatSize, cleanGroups } from './media.js?v=2.13.1';
-import { openSlideImport } from './slideimport.js?v=2.13.1';
-import { reguess, guessParts } from './songparts.js?v=2.13.1';
-import { Stage, Clock, unlockAudio, playChime } from './render.js?v=2.13.1';
+import { h, selectRow, segRow, switchRow, rangeRow, studioMark, sortable } from './ui.js?v=2.13.2';
+import { FONTS, PALETTES, ANIMS, sanitize } from './config.js?v=2.13.2';
+import { sceneGroups, loadDraft } from './editor.js?v=2.13.2';
+import { mediaPicker } from './mediaui.js?v=2.13.2';
+import { richToolbar, migrateList, plainText } from './richtext.js?v=2.13.2';
+import { mediaUrl, mediaInfo, exportMedia, importMedia, formatSize, cleanGroups } from './media.js?v=2.13.2';
+import { openSlideImport } from './slideimport.js?v=2.13.2';
+import { reguess, guessParts } from './songparts.js?v=2.13.2';
+import { Stage, Clock, unlockAudio, playChime } from './render.js?v=2.13.2';
 import {
   CHANNEL, PLAN_LIMITS, LIB_LIMITS, LiveView, slidesFor, loadPlan, savePlan, cleanPlan, itemId, lookFor, timerItem, replaceSlideText,
   library, setLibrary, saveLibrary, songById, songFor, itemTitle, isVideoItem, youtubeId, youtubeStart, songSlides, cleanSong, cleanLibrary, migratePlan, parsePasted,
-} from './live.js?v=2.13.1';
-import { logSongUse, songReport, reportCsv, songLog, mergeSongLog, today } from './songlog.js?v=2.13.1';
-import { openFindSong } from './findsong.js?v=2.13.1';
-import { openSchedules, openCheck } from './sunday.js?v=2.13.1';
-import { keepWeek, savedDeckIds, repointSong, schedules, setSchedules } from './schedules.js?v=2.13.1';
-import { openHelp, startTour, tourDone, keysList } from './help.js?v=2.13.1';
-import { FREE_VERSIONS, parseRef, refLabel, getVerses, listKeyBibles, errorText } from './bible.js?v=2.13.1';
+} from './live.js?v=2.13.2';
+import { logSongUse, songReport, reportCsv, songLog, mergeSongLog, today } from './songlog.js?v=2.13.2';
+import { openFindSong } from './findsong.js?v=2.13.2';
+import { openSchedules, openCheck } from './sunday.js?v=2.13.2';
+import { keepWeek, savedDeckIds, repointSong, schedules, setSchedules } from './schedules.js?v=2.13.2';
+import { openHelp, startTour, tourDone, keysList } from './help.js?v=2.13.2';
+import { FREE_VERSIONS, parseRef, refLabel, getVerses, listKeyBibles, errorText } from './bible.js?v=2.13.2';
 
 const toast = (text, action, onAction) => window.dispatchEvent(new CustomEvent('kairos:toast', { detail: { text, action, onAction } }));
 const DRAFT_KEY = 'kairos.draft.v1';
@@ -71,6 +71,7 @@ export class Presenter {
         const role = d.role === 'stage' ? 'stage' : 'projector';
         const was = this.peers[role];
         this.peers[role] = Date.now();
+        if (role === 'projector') this.projReady = d.ready === true;
         if (d.type === 'hello' || !was) this.send();
         this.updatePeers();
       } else if (d.type === 'bye') { this.peers[d.role === 'stage' ? 'stage' : 'projector'] = 0; this.updatePeers(); }
@@ -326,16 +327,20 @@ export class Presenter {
     const w = window.open(stage ? './#stage' : './#output', stage ? 'jerichoStage' : 'kairosProjector', features);
     if (!w) { toast(`Your browser blocked the ${stage ? 'stage screen' : 'projector'} window. Allow pop-ups for this site, then try again.`); return; }
     if (stage) toast('Stage screen opened. Drag it to the TV the worship team sees, click it, and press F for full screen.');
-    else toast(moved ? 'Projector window opened on your second screen. Click it and press F for full screen.' : 'Drag the new window to the projector screen. Then click it and press F for full screen.');
+    else toast(moved ? 'Projector opened on your second screen. Click it one time: it goes full screen and videos can play with sound. After that, run everything from here.'
+      : 'Drag the new window to the projector screen, then click it one time. It goes full screen and videos can play with sound.');
     setTimeout(() => this.send(), 600);
   }
 
   updatePeers() {
     if (!this.projPill) return;
     const on = Date.now() - this.peers.projector < 10000;
-    this.projPill.classList.toggle('on', on);
-    this.projPill.querySelector('span').textContent = on ? 'Projector connected' : 'Projector not open';
-    this.projPill.title = on ? 'The projector window is open and showing what’s on stage.' : 'Press Open projector to show the slides on the projector.';
+    const wait = on && this.projReady === false;
+    this.projPill.classList.toggle('on', on && !wait);
+    this.projPill.classList.toggle('wait', wait);
+    this.projPill.querySelector('span').textContent = wait ? 'Projector: click it once' : on ? 'Projector connected' : 'Projector not open';
+    this.projPill.title = wait ? 'Click the projector window one time. It goes full screen, and videos can play with sound. After that, run everything from here.'
+      : on ? 'The projector window is open and showing what’s on stage.' : 'Press Open projector to show the slides on the projector.';
     const st = Date.now() - this.peers.stage < 10000;
     this.stageBtn.querySelector('span').textContent = st ? 'Stage screen ✓' : 'Stage screen';
   }
@@ -1874,8 +1879,14 @@ export class Projector {
     this.root = root;
     root.textContent = '';
     const stage = h('div', { class: 'out-stage' });
-    const hint = h('div', { class: 'out-hint' }, h('b', { text: 'Projector screen' }), h('span', { text: 'Press F or double-click for full screen. Run everything from the Worship window.' }));
-    root.append(stage, hint);
+    const hint = h('div', { class: 'out-hint' }, h('b', { text: 'Projector screen' }), h('span', { text: 'Press F or double-click for full screen, and Esc to leave it. Run everything from the Worship window.' }));
+    // Browsers won't let a new window go full screen or play sound until someone clicks it once.
+    // So the projector asks for one click, before the service. After that it never needs the mouse.
+    this.ready = false;
+    this.startCard = h('button', { class: 'out-start', type: 'button' },
+      h('b', { text: 'Click here to start the projector' }),
+      h('span', { text: 'One click puts it in full screen and lets videos play with sound. After that, run everything from Jericho. Press Esc to leave full screen.' }));
+    root.append(stage, hint, this.startCard);
     this.hint = hint;
     this.view = new LiveView(stage, { animate: true });
     // The Timer & Announcements show: same design as in its own tab, updated live when it changes there.
@@ -1888,6 +1899,7 @@ export class Projector {
     this.screen = 'words';
     window.addEventListener('storage', (e) => { if (e.key === 'kairos.draft.v1' && this.screen === 'countdown') this.loadCountdown(); });
     root.addEventListener('pointerdown', () => unlockAudio());
+    root.addEventListener('click', () => { if (!this.ready) { this.markReady(); this.fullOn(); } });
     this.view.setLook(cleanPlan({}).look);
     this.chan = 'BroadcastChannel' in window ? new BroadcastChannel(CHANNEL) : null;
     if (this.chan) {
@@ -1908,9 +1920,9 @@ export class Projector {
         const s = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
         this.view.show({ text: s(d.text, 2000), sub: s(d.sub, 300), credit: s(d.credit, 600), pic: mediaIdOk(d.pic), black: !!d.black, clear: !!d.clear, logo: !!d.logo });
       };
-      this.chan.postMessage({ type: 'hello', role: 'projector' });
+      this.chan.postMessage({ type: 'hello', role: 'projector', ready: false });
       // Let the control screen know this window is still open.
-      setInterval(() => { try { this.chan.postMessage({ type: 'here', role: 'projector' }); } catch { /* closed */ } }, 4000);
+      setInterval(() => { try { this.chan.postMessage({ type: 'here', role: 'projector', ready: this.ready }); } catch { /* closed */ } }, 4000);
       window.addEventListener('pagehide', () => { try { this.chan.postMessage({ type: 'bye', role: 'projector' }); } catch { /* closed */ } });
     }
     document.title = 'Jericho projector';
@@ -1920,11 +1932,50 @@ export class Projector {
       else (de.requestFullscreen || de.webkitRequestFullscreen)?.call(de);
     };
     document.addEventListener('keydown', (e) => { if (e.key.toLowerCase() === 'f') { e.preventDefault(); fs(); } });
-    root.ondblclick = fs;
+    // The first click already went full screen, so its double-click shouldn't undo it.
+    root.ondblclick = () => { if (Date.now() - (this.readyAt || 0) > 900) fs(); };
     const poke = () => { root.classList.remove('idle'); clearTimeout(this.t); this.t = setTimeout(() => root.classList.add('idle'), 3000); };
     root.onpointermove = poke;
     poke();
     if ('wakeLock' in navigator) navigator.wakeLock.request('screen').catch(() => {});
+    this.tryAutoStart();
+  }
+
+  // Some church computers are set up (with a browser policy) to allow full screen and sound with no click.
+  // If this one is, skip the start card.
+  tryAutoStart() {
+    let sound = false;
+    try {
+      const C = window.AudioContext || window.webkitAudioContext;
+      const ctx = new C();
+      sound = ctx.state === 'running';
+      ctx.close();
+    } catch { /* no audio */ }
+    const de = document.documentElement;
+    const req = de.requestFullscreen || de.webkitRequestFullscreen;
+    if (!sound || !req) return;
+    Promise.resolve(req.call(de)).then(() => this.markReady()).catch(() => {});
+  }
+
+  fullOn() {
+    const de = document.documentElement;
+    if (document.fullscreenElement || document.webkitFullscreenElement) return;
+    try { Promise.resolve((de.requestFullscreen || de.webkitRequestFullscreen)?.call(de)).catch(() => {}); } catch { /* not allowed */ }
+  }
+
+  markReady() {
+    if (this.ready) return;
+    this.ready = true;
+    this.startCard.hidden = true;
+    this.readyAt = Date.now();
+    unlockAudio();
+    try { this.chan?.postMessage({ type: 'here', role: 'projector', ready: true }); } catch { /* closed */ }
+    // A video that was waiting for the click can start now, with sound.
+    if (this.vEl && this.vEl.tagName === 'VIDEO') {
+      this.vEl.muted = false;
+      if (this.vState?.playing && this.vEl.paused) this.vEl.play().catch(() => {});
+    } else if (this.yt) { this.ytCmd('unMute'); this.ytApply(); }
+    this.report('');
   }
 
   async syncLogo(id) {
@@ -2059,14 +2110,18 @@ export class Projector {
         return;
       }
     }
-    if (v.kind === 'yt') { this.ytApply(); return; }
+    if (v.kind === 'yt') {
+      this.ytApply();
+      if (!this.ready && v.playing) this.report('The projector window needs one click before YouTube can play. Click it one time (before the service is best). After that, Play works from here.');
+      return;
+    }
     const el = this.vEl;
     if (!el) return;
     el.loop = v.loop;
     if (this.vSeqDone !== v.seq) { this.vSeqDone = v.seq; try { el.currentTime = v.start; } catch { /* not loaded */ } }
     if (v.playing && !black) {
       el.play().catch((err) => {
-        if (err && err.name === 'NotAllowedError') { el.muted = true; el.play().catch(() => {}); this.report('Click the projector window once to turn the sound on.'); }
+        if (err && err.name === 'NotAllowedError') { el.muted = true; el.play().catch(() => {}); this.report('The video is playing with no sound. Click the projector window one time (before the service is best), and from then on videos play with sound.'); }
       });
     } else el.pause();
   }
