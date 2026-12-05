@@ -1,1 +1,1 @@
-{"version": "2.9.0", "notes": "Put pictures on announcement slides: between lines of the details, or anywhere on the slide by dragging them on the preview."}
+{"version": "2.10.0", "notes": "When a video in the Schedule ends, Jericho goes on to the next item by itself. If that is a video too, it starts playing. Each video has a switch to turn this off."}
