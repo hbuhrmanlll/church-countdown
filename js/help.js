@@ -1,10 +1,10 @@
 // Help page and the first-time tour for the Worship screen.
-import { h } from './ui.js?v=2.12.1';
+import { h } from './ui.js?v=2.12.2';
 
 const TOUR_KEY = 'jericho.tour.v1';
 
 // The words live in helpdocs.js, so they're easy to keep up to date.
-import { AREAS, TOPICS, KEYS } from './helpdocs.js?v=2.12.1';
+import { AREAS, TOPICS, KEYS } from './helpdocs.js?v=2.12.2';
 
 export function keysList() {
   return h('ul', { class: 'keys-list' }, ...KEYS.map(([k, d]) => h('li', {}, h('kbd', { text: k }), h('span', { text: d }))));

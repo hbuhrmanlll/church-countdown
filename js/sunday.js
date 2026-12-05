@@ -1,7 +1,7 @@
 // Sunday helpers: saved Schedules, and a "Test my setup" check you can run the night before.
-import { h } from './ui.js?v=2.12.1';
-import { listMedia } from './media.js?v=2.12.1';
-import { schedules, saveNamed, removeNamed, pastWeeks, SCHED_LIMITS } from './schedules.js?v=2.12.1';
+import { h } from './ui.js?v=2.12.2';
+import { listMedia } from './media.js?v=2.12.2';
+import { schedules, saveNamed, removeNamed, pastWeeks, SCHED_LIMITS } from './schedules.js?v=2.12.2';
 
 const fmtDay = (d) => new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'short', day: 'numeric' }).format(d);
 const fmtShort = (t) => new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(new Date(t));
