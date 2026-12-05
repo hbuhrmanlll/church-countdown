@@ -2,7 +2,7 @@
 // outside art. Each scene gets the palette (base + 3 colors), a speed, and an
 // "amount" (0-100) that sets how busy or bright it is.
 
-import { bgElement } from './media.js?v=2.4.0';
+import { bgElement } from './media.js?v=2.5.0';
 
 const TAU = Math.PI * 2;
 

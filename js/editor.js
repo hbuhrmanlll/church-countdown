@@ -2,13 +2,13 @@
 import {
   FONTS, SCENE_LIST, PALETTES, LIMITS, WEEKDAYS, APP_VERSION,
   defaultText, sanitize, encodeConfig, localTimeZone, weeklyTarget, ANIMS,
-} from './config.js?v=2.4.0';
-import { Stage, Clock, unlockAudio, playChime } from './render.js?v=2.4.0';
-import { renderStill, hexToRgb } from './scenes.js?v=2.4.0';
-import { mediaPicker, chooseFile } from './mediaui.js?v=2.4.0';
-import { TEMPLATES } from './templates.js?v=2.4.0';
-import qrcode from './vendor/qrcode.js?v=2.4.0';
-import { h, group, rangeRow, colorRow, selectRow, seg, segRow, switchRow, textRow, row, contrast } from './ui.js?v=2.4.0';
+} from './config.js?v=2.5.0';
+import { Stage, Clock, unlockAudio, playChime } from './render.js?v=2.5.0';
+import { renderStill, hexToRgb } from './scenes.js?v=2.5.0';
+import { mediaPicker, chooseFile } from './mediaui.js?v=2.5.0';
+import { TEMPLATES } from './templates.js?v=2.5.0';
+import qrcode from './vendor/qrcode.js?v=2.5.0';
+import { h, group, rangeRow, colorRow, selectRow, seg, segRow, switchRow, textRow, row, contrast } from './ui.js?v=2.5.0';
 
 const DRAFT_KEY = 'kairos.draft.v1';
 const $ = (id) => document.getElementById(id);
@@ -657,12 +657,19 @@ export class Editor {
           h('span', { class: 'slide-txt' }, h('b', { text: s.title || (s.bg && s.bg.scene === 'photo' ? 'Picture slide' : '(no big words)') }), s.body ? h('small', { text: s.body }) : null)));
         return;
       }
-      const title = h('input', { class: 'input', id: 'slT', type: 'text', maxlength: LIMITS.maxSlideTitle, placeholder: 'Big words (like Youth Night)' });
+      const title = h('textarea', { class: 'input', id: 'slT', rows: 2, maxlength: LIMITS.maxSlideTitle, placeholder: 'Big words (like Youth Night)' });
       title.value = s.title;
-      const body = h('textarea', { class: 'input', id: 'slB', rows: 3, maxlength: LIMITS.maxSlideBody, placeholder: 'Details (like Friday at 7 PM in the youth room)' });
+      const body = h('textarea', { class: 'input', id: 'slB', rows: 4, maxlength: LIMITS.maxSlideBody, placeholder: 'Details (like Friday at 7 PM in the youth room)' });
       body.value = s.body;
+      const fitNote = h('p', { class: 'hint fit-note', 'aria-live': 'polite' });
+      const noteFit = () => {
+        const n = title.value.length + body.value.length;
+        fitNote.textContent = n > 220 ? `${n.toLocaleString()} letters. Long words get smaller so the whole slide fits on the screen. Check the preview to make sure it's easy to read.` : '';
+        fitNote.hidden = !fitNote.textContent;
+      };
+      noteFit();
       for (const [input, key] of [[title, 'title'], [body, 'body']]) {
-        input.addEventListener('input', () => { s[key] = input.value; this.commit(false); });
+        input.addEventListener('input', () => { s[key] = input.value; noteFit(); this.commit(false); });
         input.addEventListener('change', () => { s[key] = input.value; this.commit(true); });
       }
       const move = (d) => {
@@ -679,6 +686,11 @@ export class Editor {
         this.commit(true, true);
         this.flashHintUndo(`Removed slide ${i + 1}.`, prev);
       };
+      // It stays open or closed until you click it yourself, even after you pick something inside it.
+      const look = h('details', { class: 'more inner', open: this.slideLookOpen ?? !!(s.bg && s.bg.scene === 'photo') },
+        h('summary', {}, h('span', { text: 'Background and animation' }), h('small', { text: s.bg ? 'This slide has its own background' : 'Same as the rest' })),
+        this.slideLook(s));
+      look.addEventListener('toggle', () => { this.slideLookOpen = look.open; });
       list.append(h('div', { class: 'slide-item on' },
         h('div', { class: 'slide-head' },
           h('span', { class: 'slide-num', text: String(i + 1) }),
@@ -689,10 +701,9 @@ export class Editor {
           h('button', { class: 'btn small ghost danger', type: 'button', text: 'Remove', onclick: remove }),
         ),
         h('label', { for: 'slT', class: 'mini-lab', text: 'Big words' }), title,
-        h('label', { for: 'slB', class: 'mini-lab', text: 'Details (optional)' }), body,
-        h('details', { class: 'more inner', open: !!(s.bg && s.bg.scene === 'photo') || !!this.slideLookOpen },
-          h('summary', {}, h('span', { text: 'Background and animation' }), h('small', { text: s.bg ? 'This slide has its own background' : 'Same as the rest' })),
-          this.slideLook(s)),
+        h('label', { for: 'slB', class: 'mini-lab', text: 'Details (optional)' }), body, fitNote,
+        this.slideTime(s),
+        look,
       ));
     });
     const room = LIMITS.maxSlides - sl.list.length;
@@ -764,10 +775,13 @@ export class Editor {
     const arrow = () => h('span', { class: 'loop-arrow', 'aria-hidden': 'true', text: '→' });
     const items = [];
     if (sl.clock) items.push(chip('⏱', 'Big countdown', 'is-clock'));
-    sl.list.forEach((x, i) => items.push(chip(String(i + 1), x.title || (x.bg && x.bg.scene === 'photo' ? 'Picture' : 'Slide ' + (i + 1)))));
+    const short = (t) => (t.length > 28 ? t.slice(0, 27) + '…' : t);
+    sl.list.forEach((x, i) => items.push(chip(String(i + 1), short(x.title || (x.bg && x.bg.scene === 'photo' ? 'Picture' : 'Slide ' + (i + 1))) + (x.secs ? ` · ${x.secs}s` : ''))));
     items.forEach((c, i) => { if (i) chips.append(arrow()); chips.append(c); });
     if (items.length > 1) chips.append(arrow(), chip('↻', 'starts over', 'is-again'));
     const steps = sl.list.length + (sl.clock ? 1 : 0);
+    const own = sl.list.some((x) => x.secs);
+    const loopSecs = (sl.clock ? sl.secs : 0) + sl.list.reduce((a, x) => a + (x.secs || sl.secs), 0);
     const t = this.cfg.time;
     const tooShort = t.mode === 'duration' && t.dur <= sl.until * 60;
     const step = (n, head, body, extra) => h('li', { class: 'play-step' },
@@ -776,7 +790,7 @@ export class Editor {
     return group('How it plays', 'What the screen shows, from start to finish:',
       h('ol', { class: 'play-steps' },
         step('1', `Until ${fmtMin(sl.until)} before start`,
-          `These take turns, ${sl.secs} seconds each${steps > 1 ? ` (${fmtLen(steps * sl.secs)} to go around once)` : ''}. Every announcement shows a small timer.`, chips),
+          `These take turns, ${sl.secs} seconds each${own ? ' unless a slide has its own time' : ''}${steps > 1 ? ` (${fmtLen(loopSecs)} to go around once)` : ''}. Every announcement shows a small timer.`, chips),
         step('2', `The last ${fmtMin(sl.until)}`, 'Announcements stop. Only the big countdown shows.'),
         step('3', 'At zero', 'Service starts. To see what shows then, press At zero under the preview.')),
       tooShort ? h('p', { class: 'warn', text: 'Your timer is shorter than step 2, so the announcements will never show. Make the timer longer, or make step 2 shorter.' }) : null,
@@ -787,6 +801,17 @@ export class Editor {
       segRow('Small timer on announcements', { options: [{ value: 'bottom', label: 'Bottom' }, { value: 'right', label: 'Corner' }, { value: 'top', label: 'Top' }], get: () => sl.bar, set: (v) => { sl.bar = v; this.commit(true); } }),
       textRow('Words before the small timer', { max: LIMITS.maxLabelLen * 2, get: () => sl.label, set: (v, f) => { sl.label = v; this.commit(f); } }),
     );
+  }
+
+  // How long one slide stays up. Off means it uses the main time.
+  slideTime(s) {
+    const sl = this.cfg.slides;
+    const own = !!s.secs;
+    const sw = switchRow('Give this slide its own time', { get: () => !!s.secs, set: (v) => { s.secs = v ? Math.max(2, Math.min(60, sl.secs <= 5 ? 10 : 5)) : 0; this.commit(true, true); } });
+    const kids = [sw];
+    if (own) kids.push(rangeRow('Show this slide for', { min: 2, max: 60, step: 1, get: () => s.secs, set: (v, f) => { s.secs = v; this.commit(f, f); }, fmt: (v) => v + ' sec' }));
+    else kids.push(h('p', { class: 'hint', text: `Shows for ${sl.secs} seconds, like the rest.` }));
+    return h('div', { class: 'slide-time' }, ...kids);
   }
 
   // Background and animation for one announcement slide.
