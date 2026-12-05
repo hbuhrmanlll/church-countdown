@@ -1,5 +1,5 @@
 // Help page and the first-time tour for the Worship screen.
-import { h } from './ui.js?v=2.1.0';
+import { h } from './ui.js?v=2.2.0';
 
 const TOUR_KEY = 'jericho.tour.v1';
 
@@ -22,6 +22,7 @@ const SECTIONS = [
   ['Find a song online', [
     'Press Find a song online and type the song name (adding the singer helps).',
     'Pick the right one. Every result shows who sings it. Read the words, then press Looks right, make slides.',
+    'Jericho labels the parts for you: the part that repeats is the Chorus, the parts between are verses, and a new part late in the song is the Bridge. Change any label before you save.',
     'Choose 2, 3, or 4 lines per slide and a background, then save it to your library or straight into the Schedule.',
     'If the song isn’t there, use Search Google to find the words, then Paste lyrics myself.',
     'Only show songs your church is licensed to use, for example through CCLI.',

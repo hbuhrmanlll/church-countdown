@@ -41,7 +41,7 @@ Press **?** at the top for help, or to take the short tour again. You can skip t
 
 - Every song starts with a title slide: **Song: name**, then **Artist: name** a bit smaller.
 - Songs use 2 lines per slide by default, with big words. You can pick 3 or 4 in the song editor.
-- **Find a song online** searches LRCLIB, a free lyrics site. Each result shows who sang it. Check the words before Sunday, since they come from recordings. If a song isn't there, use the Google search link or paste the words yourself.
+- **Find a song online** searches LRCLIB, a free lyrics site. Each result shows who sang it. Online lyrics have no labels, so Jericho guesses **Verse**, **Chorus**, and **Bridge** from the pattern of the song (the part that repeats is the Chorus). Change any label with one click before you save. Check the words before Sunday, since they come from recordings. If a song isn't there, use the Google search link or paste the words yourself.
 
 ### Bible verses
 
