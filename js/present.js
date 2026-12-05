@@ -369,7 +369,7 @@ export class Presenter {
 
     r.append(
       h('header', { class: 'topbar' },
-        h('a', { class: 'brand', href: '#worship', 'aria-label': 'Jericho' }, jerichoMark(), h('span', { text: 'Jericho' }), church ? h('small', { class: 'brand-church', text: church }) : null),
+        h('a', { class: 'brand', href: '#worship', 'aria-label': 'Jericho' }, jerichoMark(), h('div', { class: 'brand-stack' }, h('span', { text: 'Jericho' }), church ? h('small', { class: 'brand-church', text: church, title: church }) : '')),
         studioMark(),
         h('nav', { class: 'mode-switch', 'aria-label': 'Switch between Timer & Announcements and Worship' },
           h('a', { href: '#timer' }, svgIcon('clock'), h('span', { text: 'Timer & Announcements' })), h('a', { href: '#worship', 'aria-current': 'page' }, svgIcon('music'), h('span', { text: 'Worship' }))),
@@ -522,7 +522,7 @@ export class Presenter {
     const st = library().settings;
     const name = h('input', { class: 'input', id: 'churchName', type: 'text', maxlength: 80, placeholder: 'Like Grace Community Church', value: st.church });
     name.addEventListener('input', () => { st.church = name.value; this.saveLib(); });
-    name.addEventListener('change', () => { const b = this.root.querySelector('.brand'); b.querySelector('.brand-church')?.remove(); if (st.church.trim()) b.append(h('small', { class: 'brand-church', text: st.church })); });
+    name.addEventListener('change', () => { const b = this.root.querySelector('.brand-stack'); b.querySelector('.brand-church')?.remove(); if (st.church.trim()) b.append(h('small', { class: 'brand-church', text: st.church, title: st.church })); });
     const lic = h('input', { class: 'input', id: 'ccliLic', type: 'text', inputmode: 'numeric', maxlength: LIB_LIMITS.license, placeholder: 'Your church license number', value: st.license });
     lic.addEventListener('input', () => { st.license = lic.value.replace(/[^0-9A-Za-z-]/g, ''); this.saveLib(); this.send(); });
     this.churchDetails = h('details', { class: 'look', open: !st.church && !st.logo },

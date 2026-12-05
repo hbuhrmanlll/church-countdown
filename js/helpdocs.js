@@ -137,7 +137,8 @@ export const TOPICS = [
   { a: 2, t: 'Test setup', k: 'test check projector clicker offline internet back row',
     x: ['Press Test setup the night before or when you get to church. It checks the projector and stage screen, shows a test screen you can read from the back row, checks your clicker, and lists what in the Schedule works without internet.'] },
   { a: 2, t: 'Settings', k: 'settings church setup logo ccli backup bible',
-    x: ['Settings (the gear) has Church setup (name, logo, CCLI number), Bible verses, Licenses and permissions, the Song use report, and Backup.'] },
+    x: ['Your church name shows under “Jericho” at the top left. Long names wrap onto a second line so the whole name shows.',
+      'Settings (the gear) has Church setup (name, logo, CCLI number), Bible verses, Licenses and permissions, the Song use report, and Backup.'] },
 
   // ---------------------------------------------------------------- Songs
   { a: 3, t: 'Find a song online', k: 'search lyrics online find song lrclib',
