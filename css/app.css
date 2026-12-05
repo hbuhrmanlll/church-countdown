@@ -130,7 +130,12 @@ kbd { font: 600 11px/1 var(--ui); padding: 3px 5px; border-radius: 4px; backgrou
 }
 .tabs button:hover { color: var(--text); }
 .tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--gold); }
-.panes { overflow-y: auto; flex: 1; min-height: 0; overscroll-behavior: contain; }
+/* The whole side panel scrolls, so its scroll bar runs the full height of the window.
+   The tabs stay at the top and the Skip / Next bar stays at the bottom while you scroll. */
+.panel { overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.panel > .tabs { position: sticky; top: 0; z-index: 5; background: var(--surface); }
+.panel.wizard .wiz-foot { position: sticky; bottom: 0; z-index: 5; margin-top: auto; }
+.panes { flex: 1 0 auto; }
 .pane { padding: 18px 18px 40px; }
 
 /* ---------- form pieces ---------- */
@@ -373,7 +378,7 @@ html.see-through, html.see-through body, html.see-through .display { background:
   .preview.collapsed .stage-frame, .preview.collapsed #phaseSeg { display: none; }
   .panel.wizard .wiz-foot { position: sticky; bottom: 0; z-index: 5; }
   .workspace > * { min-width: 0; }
-.panel { border-left: 0; }
+.panel { border-left: 0; overflow: visible; }
   .panes { overflow: visible; }
   .top-actions .btn.ghost:not(.icon) span, #aboutBtn { display: none; }
   #setupBtn { width: 40px; padding: 0; }
@@ -387,6 +392,8 @@ html.see-through, html.see-through body, html.see-through .display { background:
 }
 @media (max-width: 520px) {
   .topbar { padding: 8px 12px; }
+  #copyBtn { width: 40px; padding: 0; }
+  #copyBtn span { display: none; }
   .brand span { display: none; }
   .brand img { width: 24px; height: 24px; }
   .top-actions { gap: 2px; }

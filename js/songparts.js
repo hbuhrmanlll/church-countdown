@@ -45,8 +45,15 @@ function alike(a, b) {
 
 // Add labels to unlabeled words. Words that already have labels come back unchanged.
 export function guessParts(text) {
-  const parts = readParts(text);
-  if (parts.length < 2 || parts.some((p) => p.label)) return { text, changed: false };
+  let parts = readParts(text);
+  if (parts.some((p) => p.label)) return { text, changed: false };
+  // Words pasted with no blank lines (or only one or two) come in as a few huge parts.
+  // Cut them where the repeated lines (the chorus) start and stop.
+  const total = parts.reduce((n, p) => n + p.lines.length, 0);
+  if (total >= 8 && parts.some((p) => p.lines.length >= 8) && parts.length < 4) {
+    parts = splitByRepeats(parts.flatMap((p) => p.lines)).map((lines) => ({ label: '', lines }));
+  }
+  if (parts.length < 2) return { text, changed: false };
   const labels = guessLabels(parts.map((p) => p.lines));
   if (!labels) return { text, changed: false };
   parts.forEach((p, i) => { p.label = labels[i]; });
@@ -108,6 +115,45 @@ export function guessLabels(blocks) {
   // If there's only one verse, "Verse" reads better than "Verse 1".
   if (verse === 1) for (let i = 0; i < n; i++) if (label[i] === 'Verse 1') label[i] = 'Verse';
   return label;
+}
+
+// One long run of lines: find the longest set of lines that comes back (the chorus),
+// cut before and after each time it shows up, then cut what's left into stanzas of
+// about four lines.
+export function splitByRepeats(lines) {
+  const L = lines.map(norm);
+  const n = L.length;
+  // Pick the run that comes back the most times (the chorus is sung most). Ties go to the longer run.
+  // Runs of 3+ lines first, so a 2-line hook inside the chorus doesn't win.
+  let best = null;
+  for (const minLen of [3, 2]) {
+    for (let len = Math.min(8, Math.floor(n / 2)); len >= minLen; len--) {
+      for (let i = 0; i + len <= n; i++) {
+        if (!L[i]) continue;
+        const hits = [i];
+        for (let j = i + len; j + len <= n; j++) {
+          let k = 0;
+          while (k < len && L[i + k] === L[j + k]) k++;
+          if (k === len) { hits.push(j); j += len - 1; }
+        }
+        if (hits.length > 1 && (!best || hits.length > best.hits.length)) best = { len, hits };
+      }
+    }
+    if (best) break;
+  }
+  const cuts = new Set([0, n]);
+  if (best) for (const h of best.hits) { cuts.add(h); cuts.add(h + best.len); }
+  const marks = [...cuts].sort((a, b) => a - b);
+  const out = [];
+  for (let m = 0; m < marks.length - 1; m++) {
+    const seg = lines.slice(marks[m], marks[m + 1]);
+    if (!seg.length) continue;
+    const isChorus = best && best.hits.includes(marks[m]);
+    if (isChorus || seg.length <= 6) { out.push(seg); continue; }
+    const size = seg.length % 4 === 0 || seg.length % 4 >= 3 ? 4 : (seg.length % 3 === 0 ? 3 : 4);
+    for (let i = 0; i < seg.length; i += size) out.push(seg.slice(i, i + size));
+  }
+  return out;
 }
 
 function mode(arr) {

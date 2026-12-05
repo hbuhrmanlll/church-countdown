@@ -1,7 +1,7 @@
 // Keeps Jericho working when the internet drops.
 // Online: always grab the newest files (and keep a copy).
 // Offline: use the saved copy, so the church screen never goes blank.
-const VERSION = '2.2.1';
+const VERSION = '2.2.2';
 const CACHE = 'kairos-' + VERSION;
 const FILES = [
     './',

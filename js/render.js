@@ -2,8 +2,8 @@
 // Used by both the editor preview and the full-screen display, so what you
 // see in the editor is what shows on the screen.
 
-import { FONTS, splitTime, weeklyTarget, animFrames } from './config.js?v=2.2.1';
-import { SceneRunner, hexToRgb } from './scenes.js?v=2.2.1';
+import { FONTS, splitTime, weeklyTarget, animFrames } from './config.js?v=2.2.2';
+import { SceneRunner, hexToRgb } from './scenes.js?v=2.2.2';
 
 const el = (tag, cls) => { const e = document.createElement(tag); if (cls) e.className = cls; return e; };
 
@@ -376,7 +376,17 @@ export class Stage {
     if (this.slidePreview != null) return true;
     if (this.slidesOff) return false;
     if (this.force) return false;
-    return left > sl.until * 60000;
+    if (left <= sl.until * 60000) return false;
+    // The full countdown takes its own turn in the loop, before the first announcement.
+    return !(sl.clock && this.rotation() === 0);
+  }
+
+  // Which turn of the loop is on now. With the countdown turn on, 0 is the countdown
+  // and 1, 2, ... are the announcements.
+  rotation() {
+    const sl = this.cfg.slides;
+    const steps = sl.list.length + (sl.clock ? 1 : 0);
+    return Math.floor(Date.now() / (sl.secs * 1000)) % steps;
   }
 
   showSlide(left) {
@@ -384,7 +394,7 @@ export class Stage {
     const n = sl.list.length;
     const idx = this.slidePreview != null
       ? Math.min(this.slidePreview, n - 1)
-      : Math.floor(Date.now() / (sl.secs * 1000)) % n;
+      : Math.min(this.rotation() - (sl.clock ? 1 : 0), n - 1);
     if (idx !== this.annIdx) {
       const first = this.annIdx === -1;
       this.annIdx = idx;
