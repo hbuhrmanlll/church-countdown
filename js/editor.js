@@ -2,13 +2,13 @@
 import {
   FONTS, SCENE_LIST, PALETTES, LIMITS, WEEKDAYS, APP_VERSION,
   defaultText, sanitize, encodeConfig, localTimeZone, weeklyTarget, ANIMS,
-} from './config.js?v=2.2.2';
-import { Stage, Clock, unlockAudio, playChime } from './render.js?v=2.2.2';
-import { renderStill, hexToRgb } from './scenes.js?v=2.2.2';
-import { mediaPicker, chooseFile } from './mediaui.js?v=2.2.2';
-import { TEMPLATES } from './templates.js?v=2.2.2';
-import qrcode from './vendor/qrcode.js?v=2.2.2';
-import { h, group, rangeRow, colorRow, selectRow, seg, segRow, switchRow, textRow, row, contrast } from './ui.js?v=2.2.2';
+} from './config.js?v=2.2.3';
+import { Stage, Clock, unlockAudio, playChime } from './render.js?v=2.2.3';
+import { renderStill, hexToRgb } from './scenes.js?v=2.2.3';
+import { mediaPicker, chooseFile } from './mediaui.js?v=2.2.3';
+import { TEMPLATES } from './templates.js?v=2.2.3';
+import qrcode from './vendor/qrcode.js?v=2.2.3';
+import { h, group, rangeRow, colorRow, selectRow, seg, segRow, switchRow, textRow, row, contrast } from './ui.js?v=2.2.3';
 
 const DRAFT_KEY = 'kairos.draft.v1';
 const $ = (id) => document.getElementById(id);
@@ -414,7 +414,7 @@ export class Editor {
     const ADV = {
       time: ['At zero', 'Page name'],
       words: ['Look', 'Position'],
-      slides: ['Add a bunch at once', 'Timing', 'Look'],
+      slides: ['Add a bunch at once', 'Look'],
       timer: ['Look', 'The last minute', 'Position'],
       bg: ['Feel', ...(this.cfg.bg.clear ? [] : ['Livestream overlay'])],
       share: ['Save a copy you can edit later', 'On the church screen', 'Good to know'],
@@ -634,15 +634,14 @@ export class Editor {
 
   paneSlides(pane) {
     const sl = this.cfg.slides;
-    pane.append(group('Announcement slides', 'Your announcements take turns on the screen with a small timer. In the last few minutes, the full countdown stays on screen.',
+    pane.append(group('Announcement slides', 'Show your announcements on the screen before service starts.',
       switchRow('Show announcement slides', { get: () => sl.on, set: (v) => { sl.on = v; this.commit(true, true); } }),
-      sl.on ? switchRow('Show the full countdown as its own slide too', { get: () => sl.clock, set: (v) => { sl.clock = v; this.commit(true, true); } }) : null,
-      sl.on ? h('p', { class: 'hint', text: sl.clock ? 'The big countdown takes a turn between your announcements, and every announcement keeps the small timer.' : 'Only your announcements take turns, each with the small timer.' }) : null,
     ));
     if (!sl.on) {
       pane.append(h('p', { class: 'hint', text: 'Turn this on to add announcements, like events, welcome words, or giving info.' }));
       return;
     }
+    pane.append(this.howItPlays());
 
     const list = h('div', { class: 'slide-list' });
     const cur = Math.min(this.slideSel || 0, sl.list.length - 1);
@@ -718,12 +717,11 @@ export class Editor {
         this.syncSlidePreview();
       },
     });
-    const loop = (sl.list.length + (sl.clock ? 1 : 0)) * sl.secs;
     pane.append(group('Your slides', `${sl.list.length} of ${LIMITS.maxSlides} slides. Click one to change it and see it in the preview.`,
       sl.list.length ? list : h('div', { class: 'empty-state', text: 'No slides yet. Add one below, or paste a bunch at once.' }),
       h('div', { class: 'btn-row' }, add, addPic),
       h('p', { class: 'hint', text: 'Have a ready-made announcement graphic? Add a picture slide. The whole picture shows, and the timer stays at the bottom.' }),
-      sl.list.length > 1 || sl.clock ? h('p', { class: 'hint', text: `All ${sl.list.length} slide${sl.list.length === 1 ? '' : 's'}${sl.clock ? ' plus the countdown' : ''} take ${loop >= 60 ? Math.floor(loop / 60) + ' min ' + (loop % 60 ? (loop % 60) + ' sec' : '') : loop + ' sec'} to go around once, then start over.` }) : null));
+      null));
 
     // Paste many slides at once: a blank line starts a new slide.
     const bulk = h('textarea', { class: 'input', id: 'slBulk', rows: 7, placeholder: 'Youth Night\nFriday at 7 PM in the youth room\n\nMen\'s Breakfast\nSaturday at 8 AM in the fellowship hall\n\nGive Online\nUse the church app or website' });
@@ -748,24 +746,47 @@ export class Editor {
           this.flashHintUndo('Removed all slides.', prev);
         } }) : null)));
 
-    const fmtMin = (v) => (v < 1 ? (v * 60) + ' sec' : v + ' min');
-    const t = this.cfg.time;
-    const tooShort = t.mode === 'duration' && t.dur <= sl.until * 60;
-    pane.append(group('Timing', null,
-      rangeRow('Each slide shows for', { min: 3, max: 60, step: 1, get: () => sl.secs, set: (v, f) => { sl.secs = v; this.commit(f); }, fmt: (v) => v + ' sec' }),
-      rangeRow('Countdown takes over at', { min: 0.5, max: 30, step: 0.5, get: () => sl.until, set: (v, f) => { sl.until = v; this.commit(f, f); }, fmt: fmtMin }),
-      h('p', { class: 'hint', text: `With ${fmtMin(sl.until)} left, the announcements stop and the full countdown stays on screen.` }),
-      tooShort ? h('p', { class: 'warn', text: 'Your timer is shorter than this, so the slides will never show. Make the timer longer or switch sooner.' }) : null,
-    ));
-
     pane.append(group('Look', null,
       selectRow('Font for big words', { options: fontOptions, get: () => sl.font, set: (v) => { sl.font = v; this.commit(true); } }),
       colorRow('Words color', { get: () => sl.color, set: (v, f) => { sl.color = v; this.commit(f, f); } }),
       this.readability(sl.color),
       selectRow('Slides come in', { options: ANIMS.map((a) => ({ value: a.id, label: a.name })), get: () => sl.anim, set: (v) => { sl.anim = v; this.commit(true, true); this.replaySlide(); } }),
-      segRow('Timer spot', { options: [{ value: 'bottom', label: 'Bottom' }, { value: 'right', label: 'Corner' }, { value: 'top', label: 'Top' }], get: () => sl.bar, set: (v) => { sl.bar = v; this.commit(true); } }),
-      textRow('Words next to the timer', { max: LIMITS.maxLabelLen * 2, get: () => sl.label, set: (v, f) => { sl.label = v; this.commit(f); } }),
     ));
+  }
+
+  // A plain picture of what happens on the screen, in order, with the settings right under it.
+  howItPlays() {
+    const sl = this.cfg.slides;
+    const fmtMin = (v) => (v < 1 ? (v * 60) + ' seconds' : v === 1 ? '1 minute' : v + ' minutes');
+    const fmtLen = (sec) => (sec >= 60 ? Math.floor(sec / 60) + ' min' + (sec % 60 ? ' ' + (sec % 60) + ' sec' : '') : sec + ' sec');
+    const chips = h('div', { class: 'loop-strip', role: 'list', 'aria-label': 'The order your slides take turns' });
+    const chip = (num, text, extra) => h('span', { class: 'loop-chip' + (extra ? ' ' + extra : ''), role: 'listitem' }, num ? h('b', { text: num }) : null, h('span', { text }));
+    const arrow = () => h('span', { class: 'loop-arrow', 'aria-hidden': 'true', text: '→' });
+    const items = [];
+    if (sl.clock) items.push(chip('⏱', 'Big countdown', 'is-clock'));
+    sl.list.forEach((x, i) => items.push(chip(String(i + 1), x.title || (x.bg && x.bg.scene === 'photo' ? 'Picture' : 'Slide ' + (i + 1)))));
+    items.forEach((c, i) => { if (i) chips.append(arrow()); chips.append(c); });
+    if (items.length > 1) chips.append(arrow(), chip('↻', 'starts over', 'is-again'));
+    const steps = sl.list.length + (sl.clock ? 1 : 0);
+    const t = this.cfg.time;
+    const tooShort = t.mode === 'duration' && t.dur <= sl.until * 60;
+    const step = (n, head, body, extra) => h('li', { class: 'play-step' },
+      h('span', { class: 'play-num', 'aria-hidden': 'true', text: n }),
+      h('div', {}, h('b', { text: head }), body ? h('p', { text: body }) : null, extra || null));
+    return group('How it plays', 'What the screen shows, from start to finish:',
+      h('ol', { class: 'play-steps' },
+        step('1', `Until ${fmtMin(sl.until)} before start`,
+          `These take turns, ${sl.secs} seconds each${steps > 1 ? ` (${fmtLen(steps * sl.secs)} to go around once)` : ''}. Every announcement shows a small timer.`, chips),
+        step('2', `The last ${fmtMin(sl.until)}`, 'Announcements stop. Only the big countdown shows.'),
+        step('3', 'At zero', 'Service starts. To see what shows then, press At zero under the preview.')),
+      tooShort ? h('p', { class: 'warn', text: 'Your timer is shorter than step 2, so the announcements will never show. Make the timer longer, or make step 2 shorter.' }) : null,
+      h('h4', { class: 'sub-head', text: 'Change how it plays' }),
+      rangeRow('Each slide shows for', { min: 3, max: 60, step: 1, get: () => sl.secs, set: (v, f) => { sl.secs = v; this.commit(f, f); }, fmt: (v) => v + ' sec' }),
+      rangeRow('Big countdown only, for the last', { min: 0.5, max: 30, step: 0.5, get: () => sl.until, set: (v, f) => { sl.until = v; this.commit(f, f); }, fmt: (v) => (v < 1 ? (v * 60) + ' sec' : v + ' min') }),
+      switchRow('Big countdown takes a turn with the announcements', { get: () => sl.clock, set: (v) => { sl.clock = v; this.commit(true, true); } }),
+      segRow('Small timer on announcements', { options: [{ value: 'bottom', label: 'Bottom' }, { value: 'right', label: 'Corner' }, { value: 'top', label: 'Top' }], get: () => sl.bar, set: (v) => { sl.bar = v; this.commit(true); } }),
+      textRow('Words before the small timer', { max: LIMITS.maxLabelLen * 2, get: () => sl.label, set: (v, f) => { sl.label = v; this.commit(f); } }),
+    );
   }
 
   // Background and animation for one announcement slide.
