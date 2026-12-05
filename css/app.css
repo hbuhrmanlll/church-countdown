@@ -1131,3 +1131,9 @@ details.how-more > .group { padding: 0 16px 8px; border: 0; margin: 0; }
 .seek-btns { display: flex; gap: 8px; flex-wrap: wrap; }
 .start-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
 .start-row .start-in { width: 6.5em; }
+
+/* v2.13.1: rename any Schedule item from Pre-stage */
+.ps-name { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+.ps-name h1 { cursor: text; }
+.ps-name .rename-btn { opacity: .8; }
+.ps-rename { font: 600 24px/1.2 var(--display); min-width: min(420px, 60vw); flex: 1; }
