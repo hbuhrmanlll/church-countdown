@@ -1,24 +1,25 @@
 // Worship mode control screen ("Run the service"): the Schedule on the left,
 // Pre-stage in the middle (get an item ready, click a slide to show it), and
 // On stage on the right (exactly what the projector shows, with Next and Back).
-import { h, selectRow, segRow, switchRow, rangeRow, studioMark, sortable } from './ui.js?v=2.7.0';
-import { FONTS, PALETTES, ANIMS, sanitize } from './config.js?v=2.7.0';
-import { sceneGroups, loadDraft } from './editor.js?v=2.7.0';
-import { mediaPicker } from './mediaui.js?v=2.7.0';
-import { mediaUrl, mediaInfo, exportMedia, importMedia, formatSize, cleanGroups } from './media.js?v=2.7.0';
-import { openSlideImport } from './slideimport.js?v=2.7.0';
-import { reguess, guessParts } from './songparts.js?v=2.7.0';
-import { Stage, Clock, unlockAudio, playChime } from './render.js?v=2.7.0';
+import { h, selectRow, segRow, switchRow, rangeRow, studioMark, sortable } from './ui.js?v=2.8.0';
+import { FONTS, PALETTES, ANIMS, sanitize } from './config.js?v=2.8.0';
+import { sceneGroups, loadDraft } from './editor.js?v=2.8.0';
+import { mediaPicker } from './mediaui.js?v=2.8.0';
+import { richToolbar, migrateList, plainText } from './richtext.js?v=2.8.0';
+import { mediaUrl, mediaInfo, exportMedia, importMedia, formatSize, cleanGroups } from './media.js?v=2.8.0';
+import { openSlideImport } from './slideimport.js?v=2.8.0';
+import { reguess, guessParts } from './songparts.js?v=2.8.0';
+import { Stage, Clock, unlockAudio, playChime } from './render.js?v=2.8.0';
 import {
   CHANNEL, PLAN_LIMITS, LIB_LIMITS, LiveView, slidesFor, loadPlan, savePlan, cleanPlan, itemId, lookFor, timerItem, replaceSlideText,
   library, setLibrary, saveLibrary, songById, songFor, itemTitle, isVideoItem, youtubeId, youtubeStart, songSlides, cleanSong, cleanLibrary, migratePlan, parsePasted,
-} from './live.js?v=2.7.0';
-import { logSongUse, songReport, reportCsv, songLog, mergeSongLog, today } from './songlog.js?v=2.7.0';
-import { openFindSong } from './findsong.js?v=2.7.0';
-import { openSchedules, openCheck } from './sunday.js?v=2.7.0';
-import { keepWeek, savedDeckIds, repointSong, schedules, setSchedules } from './schedules.js?v=2.7.0';
-import { openHelp, startTour, tourDone, keysList } from './help.js?v=2.7.0';
-import { FREE_VERSIONS, parseRef, refLabel, getVerses, listKeyBibles, errorText } from './bible.js?v=2.7.0';
+} from './live.js?v=2.8.0';
+import { logSongUse, songReport, reportCsv, songLog, mergeSongLog, today } from './songlog.js?v=2.8.0';
+import { openFindSong } from './findsong.js?v=2.8.0';
+import { openSchedules, openCheck } from './sunday.js?v=2.8.0';
+import { keepWeek, savedDeckIds, repointSong, schedules, setSchedules } from './schedules.js?v=2.8.0';
+import { openHelp, startTour, tourDone, keysList } from './help.js?v=2.8.0';
+import { FREE_VERSIONS, parseRef, refLabel, getVerses, listKeyBibles, errorText } from './bible.js?v=2.8.0';
 
 const toast = (text, action, onAction) => window.dispatchEvent(new CustomEvent('kairos:toast', { detail: { text, action, onAction } }));
 const DRAFT_KEY = 'kairos.draft.v1';
@@ -996,7 +997,7 @@ export class Presenter {
         h('div', { class: 'ps-card static' }, h('div', { class: 'ps-meta' }, h('span', { text: 'Countdown' })),
           h('div', { class: 'ps-face is-timer' }, h('span', { class: 'ps-cd-title', text: cfg.title || 'Countdown' }), h('small', { text: cfg.time.mode === 'weekly' ? 'Every week' : cfg.time.mode === 'duration' ? 'Set length' : 'One date' }))),
         ...list.map(({ x: a, i }) => h('div', { class: 'ps-card static' }, h('div', { class: 'ps-meta' }, h('span', { text: `Announcement ${i + 1}${a.secs ? ` · ${a.secs}s` : ''}` }), editBtn(i)),
-          h('div', { class: 'ps-face' }, h('b', { text: a.title || 'Picture' }), a.body ? h('small', { text: a.body }) : '')))),
+          h('div', { class: 'ps-face' }, h('b', { text: plainText(a.title) || 'Picture' }), a.body ? h('small', { text: plainText(a.body) }) : '')))),
       sl.on ? '' : h('p', { class: 'hint', text: 'Announcement slides are turned off, so only the countdown shows. Turn them on under Change the show → Slides.' }),
       this.autoNextBox(it));
   }
@@ -1005,18 +1006,19 @@ export class Presenter {
   // show, so the projector and the Timer & Announcements screen get the change too.
   annEditor(cfg, i) {
     const s = cfg.slides.list[i];
+    migrateList(s);
     let t;
     const save = (now) => {
       clearTimeout(t);
       const go = () => this.saveTimerShow(cfg);
       if (now) go(); else t = setTimeout(go, 400);
     };
-    const field = (tag, id, label, key, max, rows, ph) => {
+    const field = (tag, id, label, key, max, rows, ph, rich) => {
       const el = h(tag, { class: 'input', id, rows, maxlength: max, placeholder: ph });
       el.value = s[key] || '';
       el.addEventListener('input', () => { s[key] = el.value; save(false); });
       el.addEventListener('change', () => { s[key] = el.value; save(true); });
-      return [h('label', { for: id, class: 'mini-lab', text: label }), el];
+      return [h('label', { for: id, class: 'mini-lab', text: label }), rich ? richToolbar(el) : '', el];
     };
     const set = (k, redraw) => (v) => { s[k] = v; save(true); if (redraw) this.renderSlides(); };
     const done = () => { this.saveTimerShow(cfg); this.annEdit = null; this.renderSlides(); toast(`Saved announcement ${i + 1}. It's updated on the projector and in Timer & Announcements.`); };
@@ -1026,12 +1028,11 @@ export class Presenter {
         h('button', { class: 'btn small primary', type: 'button', text: 'Done', onclick: done })),
       h('p', { class: 'hint', text: 'Changes save as you type. They show on the projector and in Timer & Announcements too.' }),
       ...field('textarea', 'aeTitle', 'Big words', 'title', 1000, 2, 'Big words (like Youth Night)'),
-      ...field('textarea', 'aeBody', 'Details (optional)', 'body', 3000, 5, 'Details (like Friday at 7 PM in the youth room)'),
+      ...field('textarea', 'aeBody', 'Details (optional)', 'body', 3000, 5, 'Details (like Friday at 7 PM in the youth room)', true),
       h('div', { class: 'slide-fmt', role: 'group', 'aria-label': 'How the details look' },
-        segRow('List', { options: [{ value: '', label: 'None' }, { value: 'bullet', label: '• Bullets' }, { value: 'number', label: '1. Numbers' }], get: () => s.list || '', set: set('list') }),
         selectRow('Font', { options: [{ value: '', label: 'Easy to read (default)' }, ...fontOptions], get: () => s.bfont || '', set: set('bfont') }),
         segRow('Size', { options: [{ value: 's', label: 'Smaller' }, { value: 'm', label: 'Normal' }, { value: 'l', label: 'Bigger' }], get: () => s.bsize || 'm', set: set('bsize') }),
-        switchRow('Bold', { get: () => !!s.bbold, set: set('bbold') })),
+        switchRow('All details bold', { get: () => !!s.bbold, set: set('bbold') })),
       switchRow('Give this slide its own time', { get: () => !!s.secs, set: (v) => { s.secs = v ? (cfg.slides.secs > 5 ? 5 : 10) : 0; save(true); this.renderSlides(); } }),
       s.secs
         ? rangeRow('Show this slide for', { min: 2, max: 60, step: 1, get: () => s.secs, set: (v, f) => { s.secs = v; if (f) save(true); }, fmt: (v) => v + ' sec' })

@@ -2,8 +2,9 @@
 // Used by both the editor preview and the full-screen display, so what you
 // see in the editor is what shows on the screen.
 
-import { FONTS, splitTime, weeklyTarget, animFrames } from './config.js?v=2.7.0';
-import { SceneRunner, hexToRgb } from './scenes.js?v=2.7.0';
+import { FONTS, splitTime, weeklyTarget, animFrames } from './config.js?v=2.8.0';
+import { renderRich, listToText } from './richtext.js?v=2.8.0';
+import { SceneRunner, hexToRgb } from './scenes.js?v=2.8.0';
 
 const el = (tag, cls) => { const e = document.createElement(tag); if (cls) e.className = cls; return e; };
 
@@ -399,18 +400,9 @@ export class Stage {
   // Details can be plain words, bullets or numbers, in their own font and size.
   fillBody(s) {
     const b = this.annBody;
-    b.textContent = '';
-    b.className = 'ann-body size-' + (s.bsize || 'm') + (s.bbold ? ' bold' : '') + (s.list ? ' is-list' : '');
+    b.className = 'ann-body size-' + (s.bsize || 'm') + (s.bbold ? ' bold' : '');
     b.style.fontFamily = s.bfont && FONTS[s.bfont] ? FONTS[s.bfont].css : '';
-    if (!s.list) { b.textContent = s.body; return; }
-    const lines = s.body.split('\n').map((x) => x.replace(/^\s*(?:[-*•·]|\d+[.)])\s+/, '').trim()).filter(Boolean);
-    const ul = document.createElement(s.list === 'number' ? 'ol' : 'ul');
-    for (const line of lines) {
-      const li = document.createElement('li');
-      li.textContent = line;
-      ul.append(li);
-    }
-    b.append(ul);
+    renderRich(b, listToText(s));
   }
 
   // Long words shrink until the whole slide fits on the screen.
