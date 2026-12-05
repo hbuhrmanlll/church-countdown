@@ -1,25 +1,25 @@
 // Worship mode control screen ("Run the service"): the Schedule on the left,
 // Pre-stage in the middle (get an item ready, click a slide to show it), and
 // On stage on the right (exactly what the projector shows, with Next and Back).
-import { h, selectRow, segRow, switchRow, rangeRow, studioMark, sortable } from './ui.js?v=2.12.2';
-import { FONTS, PALETTES, ANIMS, sanitize } from './config.js?v=2.12.2';
-import { sceneGroups, loadDraft } from './editor.js?v=2.12.2';
-import { mediaPicker } from './mediaui.js?v=2.12.2';
-import { richToolbar, migrateList, plainText } from './richtext.js?v=2.12.2';
-import { mediaUrl, mediaInfo, exportMedia, importMedia, formatSize, cleanGroups } from './media.js?v=2.12.2';
-import { openSlideImport } from './slideimport.js?v=2.12.2';
-import { reguess, guessParts } from './songparts.js?v=2.12.2';
-import { Stage, Clock, unlockAudio, playChime } from './render.js?v=2.12.2';
+import { h, selectRow, segRow, switchRow, rangeRow, studioMark, sortable } from './ui.js?v=2.13.0';
+import { FONTS, PALETTES, ANIMS, sanitize } from './config.js?v=2.13.0';
+import { sceneGroups, loadDraft } from './editor.js?v=2.13.0';
+import { mediaPicker } from './mediaui.js?v=2.13.0';
+import { richToolbar, migrateList, plainText } from './richtext.js?v=2.13.0';
+import { mediaUrl, mediaInfo, exportMedia, importMedia, formatSize, cleanGroups } from './media.js?v=2.13.0';
+import { openSlideImport } from './slideimport.js?v=2.13.0';
+import { reguess, guessParts } from './songparts.js?v=2.13.0';
+import { Stage, Clock, unlockAudio, playChime } from './render.js?v=2.13.0';
 import {
   CHANNEL, PLAN_LIMITS, LIB_LIMITS, LiveView, slidesFor, loadPlan, savePlan, cleanPlan, itemId, lookFor, timerItem, replaceSlideText,
   library, setLibrary, saveLibrary, songById, songFor, itemTitle, isVideoItem, youtubeId, youtubeStart, songSlides, cleanSong, cleanLibrary, migratePlan, parsePasted,
-} from './live.js?v=2.12.2';
-import { logSongUse, songReport, reportCsv, songLog, mergeSongLog, today } from './songlog.js?v=2.12.2';
-import { openFindSong } from './findsong.js?v=2.12.2';
-import { openSchedules, openCheck } from './sunday.js?v=2.12.2';
-import { keepWeek, savedDeckIds, repointSong, schedules, setSchedules } from './schedules.js?v=2.12.2';
-import { openHelp, startTour, tourDone, keysList } from './help.js?v=2.12.2';
-import { FREE_VERSIONS, parseRef, refLabel, getVerses, listKeyBibles, errorText } from './bible.js?v=2.12.2';
+} from './live.js?v=2.13.0';
+import { logSongUse, songReport, reportCsv, songLog, mergeSongLog, today } from './songlog.js?v=2.13.0';
+import { openFindSong } from './findsong.js?v=2.13.0';
+import { openSchedules, openCheck } from './sunday.js?v=2.13.0';
+import { keepWeek, savedDeckIds, repointSong, schedules, setSchedules } from './schedules.js?v=2.13.0';
+import { openHelp, startTour, tourDone, keysList } from './help.js?v=2.13.0';
+import { FREE_VERSIONS, parseRef, refLabel, getVerses, listKeyBibles, errorText } from './bible.js?v=2.13.0';
 
 const toast = (text, action, onAction) => window.dispatchEvent(new CustomEvent('kairos:toast', { detail: { text, action, onAction } }));
 const DRAFT_KEY = 'kairos.draft.v1';
@@ -1337,11 +1337,23 @@ export class Presenter {
     const againB = h('button', { class: 'btn', type: 'button', onclick: () => this.videoCmd('restart') }, h('span', { text: '↺ Start over' }));
     refreshCtl = () => { playB.disabled = !ready(); pauseB.disabled = againB.disabled = !ready() || !isLive; };
     refreshCtl();
+    // Start at: where the video begins (and where Start over goes back to).
+    const startIn = h('input', { class: 'input start-in', id: 'vidStart', type: 'text', inputmode: 'numeric', placeholder: '0:00', value: fmtClock(it.start || 0), 'aria-describedby': 'vidStartHint' });
+    startIn.addEventListener('change', () => {
+      const t = parseClock(startIn.value);
+      if (t == null) { startIn.value = fmtClock(it.start || 0); toast('Type a time like 1:30 or 90.'); return; }
+      it.start = t;
+      startIn.value = fmtClock(t);
+      changed();
+    });
     box.append(
       h('div', { class: 'video-item' },
         h('div', { class: 'row stack' }, h('label', { for: 'itTitle', text: 'Name in the Schedule' }), title),
-        srcSeg, source),
+        srcSeg, source,
+        h('div', { class: 'row start-row' }, h('label', { for: 'vidStart', text: 'Start at' }), startIn,
+          h('small', { class: 'hint', id: 'vidStartHint', text: 'Like 1:30. Play and Start over begin here.' }))),
       h('div', { class: 'video-ctl' }, playB, pauseB, againB),
+      this.seekBox(isLive),
       this.vStatusEl,
       this.videoEndBox(it, changed),
     );
@@ -1373,7 +1385,55 @@ export class Presenter {
     return box;
   }
 
+  // A slider to move through the video on the projector, plus quick jumps.
+  seekBox(isLive) {
+    const range = h('input', { type: 'range', class: 'seek-range', min: 0, max: 1, step: 1, value: 0, 'aria-label': 'Move through the video' });
+    const now = h('span', { class: 'seek-time', text: '0:00' });
+    const total = h('span', { class: 'seek-time', text: '0:00' });
+    let last = 0;
+    const send = (t) => { this.vSeekHold = Date.now(); try { this.chan?.postMessage({ type: 'vseek', t }); } catch { /* closed */ } };
+    range.addEventListener('input', () => {
+      this.vDragging = true;
+      now.textContent = fmtClock(Number(range.value));
+      if (Date.now() - last > 250) { last = Date.now(); send(Number(range.value)); }
+    });
+    range.addEventListener('change', () => { this.vDragging = false; send(Number(range.value)); });
+    const jump = (fn) => () => { const st = this.vStatus || {}; const t = Math.max(0, fn(st.t || 0, st.dur || 0)); range.value = String(t); now.textContent = fmtClock(t); send(t); };
+    const b = (text, label, fn) => h('button', { class: 'btn small', type: 'button', text, 'aria-label': label, onclick: jump(fn) });
+    this.vSeek = { range, now, total, btns: [
+      b('⟲ 10 sec', 'Back 10 seconds', (t) => t - 10),
+      b('10 sec ⟳', 'Ahead 10 seconds', (t, d) => (d ? Math.min(d - 1, t + 10) : t + 10)),
+      b('Last 10 sec', 'Jump to the last 10 seconds', (t, d) => (d ? d - 10 : t))] };
+    const box = h('div', { class: 'seek-box' + (isLive ? '' : ' off') },
+      h('div', { class: 'seek-row' }, now, range, total),
+      h('div', { class: 'seek-btns' }, ...this.vSeek.btns));
+    this.vSeek.box = box;
+    this.updateSeek();
+    return box;
+  }
+
+  updateSeek() {
+    const sk = this.vSeek;
+    if (!sk || !sk.box.isConnected) return;
+    const it = this.item();
+    const live = !!it && this.live.itemId === it.id;
+    const st = this.vStatus || {};
+    const dur = live && st.dur > 0 ? st.dur : 0;
+    sk.box.classList.toggle('off', !live);
+    sk.range.disabled = !dur;
+    sk.btns.forEach((x) => { x.disabled = !live; });
+    sk.range.max = String(Math.max(1, Math.floor(dur)));
+    sk.total.textContent = dur ? fmtClock(dur) : '–:––';
+    // Don't fight the slider while you're dragging it, or right after you let go.
+    if (!this.vDragging && Date.now() - (this.vSeekHold || 0) > 1200) {
+      const t = live ? Math.min(dur || 0, st.t || 0) : 0;
+      sk.range.value = String(Math.floor(t));
+      sk.now.textContent = fmtClock(t);
+    }
+  }
+
   updateVideoStatus() {
+    this.updateSeek();
     const el = this.vStatusEl;
     if (!el || !el.isConnected) return;
     const it = this.item();
@@ -1713,6 +1773,21 @@ function jerichoMark() {
   return s;
 }
 
+// 95 -> "1:35", 3725 -> "1:02:05"
+function fmtClock(t) {
+  t = Math.max(0, Math.floor(Number(t) || 0));
+  const h2 = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s2 = t % 60;
+  return h2 ? `${h2}:${String(m).padStart(2, '0')}:${String(s2).padStart(2, '0')}` : `${m}:${String(s2).padStart(2, '0')}`;
+}
+// "1:30" or "90" -> 90. Anything else -> null.
+function parseClock(v) {
+  v = String(v || '').trim();
+  if (!v) return 0;
+  if (!/^\d{1,5}(:\d{1,2}){0,2}$/.test(v)) return null;
+  const t = v.split(':').reduce((a, n) => a * 60 + Number(n), 0);
+  return t <= 86400 ? t : null;
+}
+
 function checkbox(val, set) {
   const c = h('input', { type: 'checkbox', role: 'switch' });
   c.checked = !!val;
@@ -1781,6 +1856,7 @@ export class Projector {
     if (this.chan) {
       this.chan.onmessage = (e) => {
         const d = e.data;
+        if (d && d.type === 'vseek') { this.seekVideo(Number(d.t)); return; }
         if (!d || d.type !== 'state') return;
         // Logo and Black screen go on top of the timer show too.
         const scr = d.screen === 'countdown' && !d.black && !d.logo ? 'countdown' : 'words';
@@ -1828,6 +1904,21 @@ export class Projector {
     if (v && v.tagName === 'VIDEO') Object.assign(msg, { t: v.currentTime, dur: Number.isFinite(v.duration) ? v.duration : 0 });
     else if (this.yt) Object.assign(msg, { t: this.yt.t || 0, dur: this.yt.dur || 0 });
     try { this.chan?.postMessage(msg); } catch { /* closed */ }
+  }
+
+  // Jump the video on the projector to a spot (in seconds).
+  seekVideo(t) {
+    if (!Number.isFinite(t) || !this.vEl) return;
+    t = Math.max(0, Math.min(86400, t));
+    if (this.vEl.tagName === 'VIDEO') {
+      const dur = Number.isFinite(this.vEl.duration) ? this.vEl.duration : t;
+      try { this.vEl.currentTime = Math.min(t, Math.max(0, dur - 0.2)); } catch { /* not loaded */ }
+    } else if (this.yt) {
+      this.yt.endedSeq = -1;
+      this.yt.t = t;
+      this.ytCmd('seekTo', [t, true]);
+    }
+    this.report('');
   }
 
   sendEnded() {

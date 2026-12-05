@@ -1,1 +1,1 @@
-{"version": "2.12.2", "notes": "YouTube videos now move on to the next item more reliably when they end, and use the regular YouTube player so YouTube Premium can skip ads. Long church names show in full."}
+{"version": "2.13.0", "notes": "Videos have a slider to move to any spot, quick jumps (back 10, ahead 10, last 10 seconds), and a Start at time."}
