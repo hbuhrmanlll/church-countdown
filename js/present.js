@@ -1,7 +1,7 @@
 // Worship mode control screen ("Run the service"): the Schedule on the left,
 // Pre-stage in the middle (get an item ready, click a slide to show it), and
 // On stage on the right (exactly what the projector shows, with Next and Back).
-import { h, selectRow, segRow, switchRow, rangeRow, studioMark } from './ui.js?v=2.7.0';
+import { h, selectRow, segRow, switchRow, rangeRow, studioMark, sortable } from './ui.js?v=2.7.0';
 import { FONTS, PALETTES, ANIMS, sanitize } from './config.js?v=2.7.0';
 import { sceneGroups, loadDraft } from './editor.js?v=2.7.0';
 import { mediaPicker } from './mediaui.js?v=2.7.0';
@@ -327,6 +327,7 @@ export class Presenter {
     const r = this.root;
     r.textContent = '';
     this.planList = h('ol', { class: 'pl-list sched-list' });
+    sortable(this.planList, { items: '.pl-item', handle: '.pl-item', onMove: (from, to) => this.moveItemTo(from, to) });
     this.slidesBox = h('div', { class: 'ps-box' });
     const liveMon = h('div', { class: 'mon-screen' });
     const nextMon = h('div', { class: 'mon-screen' });
@@ -697,7 +698,8 @@ export class Presenter {
       for (const s of songs) {
         const inPlan = this.plan.items.some((x) => x.songId === s.id);
         list.append(h('div', { class: 'pl-item' + (s.id === this.libSel ? ' on' : ''), role: 'listitem' },
-          h('button', { class: 'pl-main', type: 'button', onclick: () => { this.libSel = s.id; this.editSong = null; this.renderLeft(); this.renderSlides(); } },
+          h('span', { class: 'drag-grip', 'aria-hidden': 'true', title: 'Drag to move', text: '⠿' }),
+        h('button', { class: 'pl-main', type: 'button', onclick: () => { this.libSel = s.id; this.editSong = null; this.renderLeft(); this.renderSlides(); } },
             h('span', { class: 'pl-icon', text: '♪', 'aria-hidden': 'true' }),
             h('span', { class: 'pl-txt' }, h('b', { text: s.title || 'Untitled song' }), h('small', { text: [s.artist || s.author, inPlan ? 'in Schedule' : usedText(use.get(s.id))].filter(Boolean).join(' · ') || `${songSlides(s).length} slides` }))),
           h('button', { class: 'btn small ghost icon add-to-plan', type: 'button', title: 'Add to Schedule', 'aria-label': `Add ${s.title || 'song'} to the Schedule`, text: '+', onclick: () => this.addSongToPlan(s.id) })));
@@ -822,6 +824,7 @@ export class Presenter {
       const isNext = it.id === nextId;
       const meta = it.type === 'timer' ? 'Countdown + announcements' : `${KIND[it.type] || 'Words'} · ${n} slide${n === 1 ? '' : 's'}`;
       list.append(h('li', { class: 'pl-item' + (it.id === this.sel ? ' on' : '') + (isLive ? ' live' : '') + (isNext ? ' next' : '') },
+        h('span', { class: 'drag-grip', 'aria-hidden': 'true', title: 'Drag to move', text: '⠿' }),
         h('button', { class: 'pl-main', type: 'button', 'aria-current': it.id === this.sel ? 'true' : undefined, onclick: () => { this.sel = it.id; this.editing = null; this.quick = null; this.showBg = false; this.renderPlan(); this.renderSlides(); } },
           h('span', { class: 'pl-num', text: String(i + 1) }),
           h('span', { class: 'pl-icon', 'aria-hidden': 'true' }, svgIcon(it.type === 'song' ? 'music' : it.type === 'timer' ? 'clock' : it.type === 'verse' ? 'book' : it.type === 'deck' ? 'deck' : isVideoItem(it) ? 'play' : 'lines')),
@@ -866,6 +869,17 @@ export class Presenter {
     this.renderLeft();
     this.renderSlides();
     setTimeout(() => (document.getElementById('itTitle') || document.getElementById('vRef'))?.focus(), 30);
+  }
+
+  moveItemTo(from, to) {
+    const a = this.plan.items;
+    const [m] = a.splice(from, 1);
+    a.splice(to, 0, m);
+    this.save();
+    this.renderPlan();
+    this.updateNext();
+    this.send();
+    toast(`Moved “${itemTitle(m).slice(0, 40)}” to spot ${to + 1}.`);
   }
 
   moveItem(i, d) {

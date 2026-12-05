@@ -8,7 +8,7 @@ import { renderStill, hexToRgb } from './scenes.js?v=2.7.0';
 import { mediaPicker, chooseFile } from './mediaui.js?v=2.7.0';
 import { TEMPLATES } from './templates.js?v=2.7.0';
 import qrcode from './vendor/qrcode.js?v=2.7.0';
-import { h, group, rangeRow, colorRow, selectRow, seg, segRow, switchRow, textRow, row, contrast } from './ui.js?v=2.7.0';
+import { h, group, rangeRow, colorRow, selectRow, seg, segRow, switchRow, textRow, row, contrast, sortable } from './ui.js?v=2.7.0';
 
 const DRAFT_KEY = 'kairos.draft.v1';
 const $ = (id) => document.getElementById(id);
@@ -644,6 +644,14 @@ export class Editor {
     pane.append(this.howItPlays());
 
     const list = h('div', { class: 'slide-list' });
+    sortable(list, { items: '.slide-row, .slide-item', handle: '.slide-row, .slide-head', onMove: (from, to) => {
+      const keep = sl.list[Math.min(this.slideSel || 0, sl.list.length - 1)];
+      const [m] = sl.list.splice(from, 1);
+      sl.list.splice(to, 0, m);
+      this.slideSel = sl.list.indexOf(keep);
+      this.commit(true, true);
+      this.flashHint(`Moved to spot ${to + 1}.`);
+    } });
     const cur = Math.min(this.slideSel || 0, sl.list.length - 1);
     const pick = (i) => {
       this.slideSel = i; this.renderPane(); this.syncSlidePreview(); this.replaySlide();
@@ -653,7 +661,7 @@ export class Editor {
       if (i !== cur) {
         // Closed slides are one tidy line. Click to open one.
         list.append(h('button', { class: 'slide-row', type: 'button', 'aria-label': `Edit slide ${i + 1}: ${s.title || 'no big words'}`, onclick: () => pick(i) },
-          h('span', { class: 'slide-num', text: String(i + 1) }),
+          h('span', { class: 'drag-grip', 'aria-hidden': 'true', title: 'Drag to move', text: '⠿' }), h('span', { class: 'slide-num', text: String(i + 1) }),
           h('span', { class: 'slide-txt' }, h('b', { text: s.title || (s.bg && s.bg.scene === 'photo' ? 'Picture slide' : '(no big words)') }), s.body ? h('small', { text: s.body }) : null)));
         return;
       }
@@ -692,8 +700,8 @@ export class Editor {
         this.slideLook(s));
       look.addEventListener('toggle', () => { this.slideLookOpen = look.open; });
       list.append(h('div', { class: 'slide-item on' },
-        h('div', { class: 'slide-head' },
-          h('span', { class: 'slide-num', text: String(i + 1) }),
+        h('div', { class: 'slide-head', title: 'Drag here to move this slide' },
+          h('span', { class: 'drag-grip', 'aria-hidden': 'true', title: 'Drag to move', text: '⠿' }), h('span', { class: 'slide-num', text: String(i + 1) }),
           h('b', { text: 'Editing slide ' + (i + 1) }),
           h('span', { class: 'spacer' }),
           h('button', { class: 'btn small ghost icon', type: 'button', 'aria-label': 'Move this slide up', title: 'Move up', disabled: i === 0, onclick: () => move(-1), text: '↑' }),
