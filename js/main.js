@@ -1,8 +1,8 @@
 // Starts the app: picks editor or display from the link, and wires shared bits.
-import { APP_VERSION, decodeConfig, encodeConfig } from './config.js?v=2.2.1';
-import { Stage, Clock, unlockAudio, audioReady, playChime } from './render.js?v=2.2.1';
-import { Editor, loadDraft } from './editor.js?v=2.2.1';
-import { TEMPLATES } from './templates.js?v=2.2.1';
+import { APP_VERSION, decodeConfig, encodeConfig } from './config.js?v=2.2.2';
+import { Stage, Clock, unlockAudio, audioReady, playChime } from './render.js?v=2.2.2';
+import { Editor, loadDraft } from './editor.js?v=2.2.2';
+import { TEMPLATES } from './templates.js?v=2.2.2';
 
 const $ = (id) => document.getElementById(id);
 let editor = null;
@@ -193,7 +193,7 @@ async function route() {
   const hash = location.hash.slice(1);
   // Worship mode: the control screen and the projector window.
   if (hash === 'lower') {
-    const { LowerThird } = await import('./lowerthird.js?v=2.2.1');
+    const { LowerThird } = await import('./lowerthird.js?v=2.2.2');
     if (display) { display.destroy(); display = null; $('display').hidden = true; }
     if (editor) { $('editor').hidden = true; editor.stage.stop(); }
     if (presenter) presenter.hide();
@@ -204,7 +204,7 @@ async function route() {
   }
   $('lowerView').hidden = true;
   if (hash === 'stage') {
-    const { StageScreen } = await import('./stagescreen.js?v=2.2.1');
+    const { StageScreen } = await import('./stagescreen.js?v=2.2.2');
     if (display) { display.destroy(); display = null; $('display').hidden = true; }
     if (editor) { $('editor').hidden = true; editor.stage.stop(); }
     if (presenter) presenter.hide();
@@ -215,7 +215,7 @@ async function route() {
   }
   $('stageView').hidden = true;
   if (hash === 'worship' || hash === 'output') {
-    const { Presenter, Projector } = await import('./present.js?v=2.2.1');
+    const { Presenter, Projector } = await import('./present.js?v=2.2.2');
     if (display) { display.destroy(); display = null; $('display').hidden = true; }
     if (editor) { $('editor').hidden = true; editor.stage.stop(); }
     $('errorView').hidden = true;

@@ -2,13 +2,13 @@
 import {
   FONTS, SCENE_LIST, PALETTES, LIMITS, WEEKDAYS, APP_VERSION,
   defaultText, sanitize, encodeConfig, localTimeZone, weeklyTarget, ANIMS,
-} from './config.js?v=2.2.1';
-import { Stage, Clock, unlockAudio, playChime } from './render.js?v=2.2.1';
-import { renderStill, hexToRgb } from './scenes.js?v=2.2.1';
-import { mediaPicker, chooseFile } from './mediaui.js?v=2.2.1';
-import { TEMPLATES } from './templates.js?v=2.2.1';
-import qrcode from './vendor/qrcode.js?v=2.2.1';
-import { h, group, rangeRow, colorRow, selectRow, seg, segRow, switchRow, textRow, row, contrast } from './ui.js?v=2.2.1';
+} from './config.js?v=2.2.2';
+import { Stage, Clock, unlockAudio, playChime } from './render.js?v=2.2.2';
+import { renderStill, hexToRgb } from './scenes.js?v=2.2.2';
+import { mediaPicker, chooseFile } from './mediaui.js?v=2.2.2';
+import { TEMPLATES } from './templates.js?v=2.2.2';
+import qrcode from './vendor/qrcode.js?v=2.2.2';
+import { h, group, rangeRow, colorRow, selectRow, seg, segRow, switchRow, textRow, row, contrast } from './ui.js?v=2.2.2';
 
 const DRAFT_KEY = 'kairos.draft.v1';
 const $ = (id) => document.getElementById(id);
@@ -269,7 +269,7 @@ export class Editor {
     document.querySelectorAll('.pane').forEach((p) => { p.hidden = p.id !== 'pane-' + name; });
     this.syncSlidePreview();
     this.renderPane();
-    document.querySelector('.panes').scrollTop = 0;
+    document.querySelector('.panes').scrollTop = 0; const pnl = document.querySelector('.panel'); if (pnl) pnl.scrollTop = 0;
   }
 
   // While the Slides tab is open, the preview shows the slide being edited.
@@ -634,8 +634,10 @@ export class Editor {
 
   paneSlides(pane) {
     const sl = this.cfg.slides;
-    pane.append(group('Announcement slides', 'Your announcements take turns on the screen with a small timer. In the last few minutes, the screen switches to your normal countdown.',
+    pane.append(group('Announcement slides', 'Your announcements take turns on the screen with a small timer. In the last few minutes, the full countdown stays on screen.',
       switchRow('Show announcement slides', { get: () => sl.on, set: (v) => { sl.on = v; this.commit(true, true); } }),
+      sl.on ? switchRow('Show the full countdown as its own slide too', { get: () => sl.clock, set: (v) => { sl.clock = v; this.commit(true, true); } }) : null,
+      sl.on ? h('p', { class: 'hint', text: sl.clock ? 'The big countdown takes a turn between your announcements, and every announcement keeps the small timer.' : 'Only your announcements take turns, each with the small timer.' }) : null,
     ));
     if (!sl.on) {
       pane.append(h('p', { class: 'hint', text: 'Turn this on to add announcements, like events, welcome words, or giving info.' }));
@@ -716,12 +718,12 @@ export class Editor {
         this.syncSlidePreview();
       },
     });
-    const loop = sl.list.length * sl.secs;
+    const loop = (sl.list.length + (sl.clock ? 1 : 0)) * sl.secs;
     pane.append(group('Your slides', `${sl.list.length} of ${LIMITS.maxSlides} slides. Click one to change it and see it in the preview.`,
       sl.list.length ? list : h('div', { class: 'empty-state', text: 'No slides yet. Add one below, or paste a bunch at once.' }),
       h('div', { class: 'btn-row' }, add, addPic),
       h('p', { class: 'hint', text: 'Have a ready-made announcement graphic? Add a picture slide. The whole picture shows, and the timer stays at the bottom.' }),
-      sl.list.length > 1 ? h('p', { class: 'hint', text: `All ${sl.list.length} slides take ${loop >= 60 ? Math.floor(loop / 60) + ' min ' + (loop % 60 ? (loop % 60) + ' sec' : '') : loop + ' sec'} to go around once, then start over.` }) : null));
+      sl.list.length > 1 || sl.clock ? h('p', { class: 'hint', text: `All ${sl.list.length} slide${sl.list.length === 1 ? '' : 's'}${sl.clock ? ' plus the countdown' : ''} take ${loop >= 60 ? Math.floor(loop / 60) + ' min ' + (loop % 60 ? (loop % 60) + ' sec' : '') : loop + ' sec'} to go around once, then start over.` }) : null));
 
     // Paste many slides at once: a blank line starts a new slide.
     const bulk = h('textarea', { class: 'input', id: 'slBulk', rows: 7, placeholder: 'Youth Night\nFriday at 7 PM in the youth room\n\nMen\'s Breakfast\nSaturday at 8 AM in the fellowship hall\n\nGive Online\nUse the church app or website' });
@@ -752,7 +754,7 @@ export class Editor {
     pane.append(group('Timing', null,
       rangeRow('Each slide shows for', { min: 3, max: 60, step: 1, get: () => sl.secs, set: (v, f) => { sl.secs = v; this.commit(f); }, fmt: (v) => v + ' sec' }),
       rangeRow('Countdown takes over at', { min: 0.5, max: 30, step: 0.5, get: () => sl.until, set: (v, f) => { sl.until = v; this.commit(f, f); }, fmt: fmtMin }),
-      h('p', { class: 'hint', text: `With ${fmtMin(sl.until)} left, the slides fade out and your normal countdown screen takes over.` }),
+      h('p', { class: 'hint', text: `With ${fmtMin(sl.until)} left, the announcements stop and the full countdown stays on screen.` }),
       tooShort ? h('p', { class: 'warn', text: 'Your timer is shorter than this, so the slides will never show. Make the timer longer or switch sooner.' }) : null,
     ));
 

@@ -1,22 +1,22 @@
 // Worship mode control screen ("Run the service"): the Schedule on the left,
 // Pre-stage in the middle (get an item ready, click a slide to show it), and
 // On stage on the right (exactly what the projector shows, with Next and Back).
-import { h, selectRow } from './ui.js?v=2.2.1';
-import { FONTS, PALETTES, ANIMS, sanitize } from './config.js?v=2.2.1';
-import { sceneGroups, loadDraft } from './editor.js?v=2.2.1';
-import { mediaPicker } from './mediaui.js?v=2.2.1';
-import { mediaUrl, mediaInfo, exportMedia, importMedia, formatSize, cleanGroups } from './media.js?v=2.2.1';
-import { openSlideImport } from './slideimport.js?v=2.2.1';
-import { reguess } from './songparts.js?v=2.2.1';
-import { Stage, Clock, unlockAudio, playChime } from './render.js?v=2.2.1';
+import { h, selectRow } from './ui.js?v=2.2.2';
+import { FONTS, PALETTES, ANIMS, sanitize } from './config.js?v=2.2.2';
+import { sceneGroups, loadDraft } from './editor.js?v=2.2.2';
+import { mediaPicker } from './mediaui.js?v=2.2.2';
+import { mediaUrl, mediaInfo, exportMedia, importMedia, formatSize, cleanGroups } from './media.js?v=2.2.2';
+import { openSlideImport } from './slideimport.js?v=2.2.2';
+import { reguess, guessParts } from './songparts.js?v=2.2.2';
+import { Stage, Clock, unlockAudio, playChime } from './render.js?v=2.2.2';
 import {
   CHANNEL, PLAN_LIMITS, LIB_LIMITS, LiveView, slidesFor, loadPlan, savePlan, cleanPlan, itemId, lookFor, timerItem, replaceSlideText,
   library, setLibrary, saveLibrary, songById, songFor, itemTitle, isVideoItem, youtubeId, youtubeStart, songSlides, cleanSong, cleanLibrary, migratePlan, parsePasted,
-} from './live.js?v=2.2.1';
-import { logSongUse, songReport, reportCsv, songLog, mergeSongLog, today } from './songlog.js?v=2.2.1';
-import { openFindSong } from './findsong.js?v=2.2.1';
-import { openHelp, startTour, tourDone, keysList } from './help.js?v=2.2.1';
-import { FREE_VERSIONS, parseRef, refLabel, getVerses, listKeyBibles, errorText } from './bible.js?v=2.2.1';
+} from './live.js?v=2.2.2';
+import { logSongUse, songReport, reportCsv, songLog, mergeSongLog, today } from './songlog.js?v=2.2.2';
+import { openFindSong } from './findsong.js?v=2.2.2';
+import { openHelp, startTour, tourDone, keysList } from './help.js?v=2.2.2';
+import { FREE_VERSIONS, parseRef, refLabel, getVerses, listKeyBibles, errorText } from './bible.js?v=2.2.2';
 
 const toast = (text, action, onAction) => window.dispatchEvent(new CustomEvent('kairos:toast', { detail: { text, action, onAction } }));
 const DRAFT_KEY = 'kairos.draft.v1';
@@ -540,7 +540,17 @@ export class Presenter {
       this.plan.items = this.plan.items.filter((x) => x.songId !== song.id);
       this.save(); this.saveLib();
       this.libSel = null;
-    } else this.libSel = song.id;
+    } else {
+      this.libSel = song.id;
+      // Typed or pasted with no Verse or Chorus labels: guess them now, with an Undo.
+      const before = song.text;
+      const g = guessParts(before);
+      if (g.changed) {
+        song.text = g.text;
+        this.saveLib();
+        toast('Labeled the Verse, Chorus, and Bridge parts. Check that they look right.', 'Undo', () => { song.text = before; this.saveLib(); this.renderSlides(); });
+      }
+    }
     this.renderLeft(); this.renderSlides();
   }
 
@@ -1219,7 +1229,9 @@ export class Presenter {
       if (!raw || text.value.trim()) return; // only clean up a fresh paste into an empty box
       e.preventDefault();
       const f = parsePasted(raw);
-      text.value = song.text = f.text;
+      // Words with no Verse or Chorus labels get a guess, the same as songs found online.
+      const g = guessParts(f.text);
+      text.value = song.text = g.text;
       const filled = [];
       if (f.title && !song.title) { song.title = titleIn.value = f.title; filled.push('name'); }
       if (f.author && !song.author) { song.author = authIn.value = f.author; filled.push('writers'); }
@@ -1227,7 +1239,11 @@ export class Presenter {
       if (f.ccli && !song.ccli) { song.ccli = ccliIn.value = f.ccli; filled.push('CCLI song #'); }
       if (f.license && !library().settings.license) { library().settings.license = f.license; const li = document.getElementById('ccliLic'); if (li) li.value = f.license; filled.push('license #'); }
       changed();
-      if (filled.length) toast(`Filled in the ${filled.join(', ')} for you. Check that they look right.`);
+      const bits = [];
+      if (filled.length) bits.push(`Filled in the ${filled.join(', ')} for you.`);
+      if (g.changed) bits.push('Labeled the Verse, Chorus, and Bridge parts.');
+      if (g.changed) toast(bits.join(' ') + ' Check that they look right.', 'Undo labels', () => { text.value = song.text = f.text; changed(); });
+      else if (bits.length) toast(bits.join(' ') + ' Check that they look right.');
     });
     const breakBtn = h('button', { class: 'btn small', type: 'button', text: 'Start a new slide here', title: 'Puts a blank line where your cursor is',
       onclick: () => {
@@ -1242,7 +1258,7 @@ export class Presenter {
       onclick: () => {
         const before = text.value;
         const next = reguess(before);
-        if (next === before) { toast('Leave a blank line between the parts first, so Jericho can find them.'); return; }
+        if (next === before) { toast('Jericho could not find a pattern in these words. Leave a blank line between parts, then try again.'); return; }
         text.value = song.text = next;
         changed();
         toast('Labeled the parts. Check them, and change any that are wrong.', 'Undo', () => { text.value = song.text = before; changed(); });

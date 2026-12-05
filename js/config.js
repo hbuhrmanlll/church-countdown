@@ -2,7 +2,7 @@
 // Everything that comes from a link is treated as untrusted and rebuilt from
 // known-good values. Nothing from a link is ever inserted as HTML.
 
-export const APP_VERSION = '2.2.1';
+export const APP_VERSION = '2.2.2';
 
 export const FONTS = {
   outfit: { name: 'Outfit', css: "'Outfit', system-ui, sans-serif", weights: [300, 400, 500, 600, 700, 800] },
@@ -210,6 +210,7 @@ export function defaultSlides() {
       { title: 'Youth Night', body: 'Friday at 7 PM in the youth room. Bring a friend!' },
     ],
     secs: 10,
+    clock: true,
     until: 3,
     bar: 'bottom',
     label: 'Service starts in',
@@ -371,6 +372,7 @@ export function sanitize(input) {
       on: bool(sl.on, false),
       list: slideList,
       secs: Math.round(num(sl.secs, ds.secs, 3, 120)),
+      clock: bool(sl.clock, ds.clock),
       until: num(sl.until, ds.until, 0.5, 60),
       bar: oneOf(sl.bar, ENUMS.bar, ds.bar),
       label: str(sl.label, ds.label, LIMITS.maxLabelLen * 2),
