@@ -1,4 +1,10 @@
 [
+  { "version": "2.14.1", "date": "2026-12-06", "title": "Pick a slide before it goes on stage",
+    "notes": [
+      "One click on a slide in Pre-stage now just picks it. Nothing changes on the projector, and it shows as Up next.",
+      "Double-click it (or double-tap), or press Next, to put it on stage.",
+      "Videos start playing by themselves when you press Next to them."
+    ] },
   { "version": "2.14.0", "date": "2026-12-06", "title": "You choose when to update",
     "notes": [
       "Jericho never updates by itself anymore. When a new version is out, you see what's changing first, then press Update now when you're ready.",

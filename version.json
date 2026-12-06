@@ -1,6 +1,6 @@
 {
- "version": "2.14.0",
- "notes": "Jericho never updates by itself anymore. When a new version is out, you see what's changing first, then press Update now when you're ready.",
+ "version": "2.14.1",
+ "notes": "One click on a slide in Pre-stage now just picks it. Nothing changes on the projector, and it shows as Up next.",
  "files": [
   "index.html",
   "manifest.webmanifest",
