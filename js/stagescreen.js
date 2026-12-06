@@ -1,12 +1,12 @@
 // The stage screen: a second window for a TV the worship team can see.
 // It shows the words on screen now in big letters, the next words smaller,
 // and a clock. It only listens to the control screen. It never changes anything.
-import { h } from './ui.js?v=2.13.2';
-import { CHANNEL } from './live.js?v=2.13.2';
-import { loadDraft } from './editor.js?v=2.13.2';
-import { Clock } from './render.js?v=2.13.2';
-import { sanitize } from './config.js?v=2.13.2';
-import { mediaUrl } from './media.js?v=2.13.2';
+import { h } from './ui.js?v=2.13.3';
+import { CHANNEL } from './live.js?v=2.13.3';
+import { loadDraft } from './editor.js?v=2.13.3';
+import { Clock } from './render.js?v=2.13.3';
+import { sanitize } from './config.js?v=2.13.3';
+import { mediaUrl } from './media.js?v=2.13.3';
 
 export class StageScreen {
   constructor(root) {
