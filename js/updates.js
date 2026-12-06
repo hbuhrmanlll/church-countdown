@@ -1,9 +1,9 @@
 // Updates you choose. Jericho keeps whole versions saved on this computer (see sw.js) and only
 // moves to a new one when someone presses Update now. Settings → Updates also shows what changed,
 // lets you turn the update reminder off, and lets you go back to an earlier version.
-import { APP_VERSION } from './config.js?v=2.15.3';
-import { h } from './ui.js?v=2.15.3';
-import { markReloading } from './windows.js?v=2.15.3';
+import { APP_VERSION } from './config.js?v=2.16.0';
+import { h } from './ui.js?v=2.16.0';
+import { markReloading } from './windows.js?v=2.16.0';
 
 const NOTIFY = 'jericho.updates.notify';  // '0' = don't tell me about updates
 const SEEN = 'jericho.updates.seen';      // last version the What's new note was shown for

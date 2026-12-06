@@ -1,6 +1,6 @@
 {
- "version": "2.15.3",
- "notes": "Closing Jericho now closes the projector, stage, and livestream windows even when they're in full screen.",
+ "version": "2.16.0",
+ "notes": "Your logo, each slide, and each background now keep their own picture. Adding a picture somewhere else never changes your logo.",
  "files": [
   "index.html",
   "manifest.webmanifest",

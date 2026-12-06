@@ -2,15 +2,15 @@
 import {
   FONTS, SCENE_LIST, PALETTES, LIMITS, WEEKDAYS, APP_VERSION,
   defaultText, sanitize, encodeConfig, localTimeZone, weeklyTarget, ANIMS,
-} from './config.js?v=2.15.3';
-import { Stage, Clock, unlockAudio, playChime } from './render.js?v=2.15.3';
-import { renderStill, hexToRgb } from './scenes.js?v=2.15.3';
-import { mediaPicker, chooseFile } from './mediaui.js?v=2.15.3';
-import { mediaUrl } from './media.js?v=2.15.3';
-import { TEMPLATES } from './templates.js?v=2.15.3';
-import qrcode from './vendor/qrcode.js?v=2.15.3';
-import { richToolbar, migrateList, plainText } from './richtext.js?v=2.15.3';
-import { h, group, rangeRow, colorRow, selectRow, seg, segRow, switchRow, textRow, row, contrast, sortable } from './ui.js?v=2.15.3';
+} from './config.js?v=2.16.0';
+import { Stage, Clock, unlockAudio, playChime } from './render.js?v=2.16.0';
+import { renderStill, hexToRgb } from './scenes.js?v=2.16.0';
+import { mediaPicker, chooseFile } from './mediaui.js?v=2.16.0';
+import { mediaUrl } from './media.js?v=2.16.0';
+import { TEMPLATES } from './templates.js?v=2.16.0';
+import qrcode from './vendor/qrcode.js?v=2.16.0';
+import { richToolbar, migrateList, plainText } from './richtext.js?v=2.16.0';
+import { h, group, rangeRow, colorRow, selectRow, seg, segRow, switchRow, textRow, row, contrast, sortable } from './ui.js?v=2.16.0';
 
 const DRAFT_KEY = 'kairos.draft.v1';
 const $ = (id) => document.getElementById(id);
@@ -890,7 +890,7 @@ export class Editor {
     let picker = null;
     const add = h('button', { class: 'btn small', type: 'button', text: '+ Add a picture', disabled: room <= 0, onclick: () => {
       if (picker) { picker.remove(); picker = null; return; }
-      picker = mediaPicker({ kinds: ['image'], get: () => '', set: (id) => {
+      picker = mediaPicker({ kinds: ['image'], insert: true, get: () => '', set: (id) => {
         if (!id) return;
         // New pictures start in the top right, away from the words. Drag them where you want.
         s.pics.push({ id, x: 80, y: 24, w: 22 });

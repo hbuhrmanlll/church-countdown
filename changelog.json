@@ -1,4 +1,11 @@
 [
+  { "version": "2.16.0", "date": "2026-12-06", "title": "Every picture stays in its own spot",
+    "notes": [
+      "Your logo, each slide, and each background now keep their own picture. Adding a picture somewhere else never changes your logo.",
+      "Each spot shows just its own picture. Choose a saved picture only opens when you ask for it.",
+      "Take it off here clears one spot without deleting the file. Deleting a file warns you if your logo or a slide uses it.",
+      "All your pictures are still saved, and Backup still keeps every one. If your logo got swapped before, pick it again in Settings → Church setup."
+    ] },
   { "version": "2.15.3", "date": "2026-12-06", "title": "Full screen windows close with Jericho",
     "notes": [
       "Closing Jericho now closes the projector, stage, and livestream windows even when they're in full screen.",

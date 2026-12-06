@@ -2,9 +2,9 @@
 // It is stored as plain text with small marks, so it stays safe and small:
 //   **bold**   _italics_   "• " starts a bullet line   "1. " starts a numbered line
 //   [picture:<id>:s|m|l] on its own line puts one of your saved pictures there
-import { h, seg } from './ui.js?v=2.15.3';
-import { mediaUrl } from './media.js?v=2.15.3';
-import { mediaPicker } from './mediaui.js?v=2.15.3';
+import { h, seg } from './ui.js?v=2.16.0';
+import { mediaUrl } from './media.js?v=2.16.0';
+import { mediaPicker } from './mediaui.js?v=2.16.0';
 
 const BULLET = /^\s*[•\-*]\s+/;
 const NUMBER = /^\s*(\d+)[.)]\s+/;
@@ -168,7 +168,7 @@ export function richToolbar(ta) {
       } }));
     } else {
       kids.push(h('p', { class: 'hint', text: 'Click a picture to put it on its own line where your cursor is. Text above and below it stays the same.' }));
-      kids.push(mediaPicker({ kinds: ['image'], get: () => '', set: (id) => {
+      kids.push(mediaPicker({ kinds: ['image'], insert: true, get: () => '', set: (id) => {
         if (!id) return;
         const v = ta.value;
         const pos = ta.selectionStart;
