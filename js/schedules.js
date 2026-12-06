@@ -1,6 +1,6 @@
 // Saved Schedules: ones you name (like "Sunday morning"), plus a copy of each
 // week's Schedule kept by itself, so last week's is always there to start from.
-import { cleanPlan } from './live.js?v=2.13.2';
+import { cleanPlan } from './live.js?v=2.14.0';
 
 const KEY = 'jericho.schedules.v1';
 export const SCHED_LIMITS = { saved: 30, weeks: 4, name: 60 };
