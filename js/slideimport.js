@@ -1,7 +1,7 @@
 // "Add slides": bring in a PowerPoint (.pptx), a PDF, or pictures of slides.
 // Each slide becomes a picture saved on this computer. Nothing is uploaded.
-import { h } from './ui.js?v=2.13.3';
-import { addMedia, deleteGroup } from './media.js?v=2.13.3';
+import { h } from './ui.js?v=2.14.1';
+import { addMedia, deleteGroup } from './media.js?v=2.14.1';
 
 const MAX_SLIDES = 300;
 const friendly = (msg) => Object.assign(new Error(msg), { friendly: true });
@@ -88,7 +88,7 @@ export function openSlideImport(opts) {
         }
         if (files.length > MAX_SLIDES) job.notes.push(`Only the first ${MAX_SLIDES} pictures came in.`);
       } else {
-        const mod = kind === 'pptx' ? await import('./pptx.js?v=2.13.3') : await import('./pdfslides.js?v=2.13.3');
+        const mod = kind === 'pptx' ? await import('./pptx.js?v=2.14.1') : await import('./pdfslides.js?v=2.14.1');
         const deck = kind === 'pptx' ? await mod.openPptx(files[0]) : await mod.openPdf(files[0]);
         const n = Math.min(deck.count, MAX_SLIDES);
         if (!n) throw friendly('That file has no slides.');
