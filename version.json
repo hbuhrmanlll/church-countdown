@@ -1,5 +1,5 @@
 {
- "version": "2.14.2",
+ "version": "2.15.1",
  "notes": "One click on a slide in Pre-stage now only selects it, so you can look at it or fix a typo. Up next stays the same, and Next keeps going in order.",
  "files": [
   "index.html",
@@ -74,6 +74,7 @@
   "js/vendor/pdfjs/standard_fonts/LiberationSans-Italic.ttf",
   "js/vendor/pdfjs/standard_fonts/LiberationSans-Regular.ttf",
   "js/vendor/qrcode.js",
+  "js/windows.js",
   "js/youtube.js",
   "js/zip.js"
  ]
