@@ -1,6 +1,6 @@
 {
- "version": "2.15.1",
- "notes": "One click on a slide in Pre-stage now only selects it, so you can look at it or fix a typo. Up next stays the same, and Next keeps going in order.",
+ "version": "2.15.2",
+ "notes": "A YouTube video now always starts by itself when it goes on stage, with Next, Start this item, or a double-click.",
  "files": [
   "index.html",
   "manifest.webmanifest",

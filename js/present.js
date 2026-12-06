@@ -1,27 +1,27 @@
 // Worship mode control screen ("Run the service"): the Schedule on the left,
 // Pre-stage in the middle (get an item ready, click a slide to show it), and
 // On stage on the right (exactly what the projector shows, with Next and Back).
-import { h, selectRow, segRow, switchRow, rangeRow, studioMark, sortable } from './ui.js?v=2.15.1';
-import { FONTS, PALETTES, ANIMS, sanitize } from './config.js?v=2.15.1';
-import { sceneGroups, loadDraft } from './editor.js?v=2.15.1';
-import { mediaPicker } from './mediaui.js?v=2.15.1';
-import { richToolbar, migrateList, plainText } from './richtext.js?v=2.15.1';
-import { mediaUrl, mediaInfo, exportMedia, importMedia, formatSize, cleanGroups } from './media.js?v=2.15.1';
-import { openSlideImport } from './slideimport.js?v=2.15.1';
-import { reguess, guessParts } from './songparts.js?v=2.15.1';
-import { Stage, Clock, unlockAudio, playChime } from './render.js?v=2.15.1';
+import { h, selectRow, segRow, switchRow, rangeRow, studioMark, sortable } from './ui.js?v=2.15.2';
+import { FONTS, PALETTES, ANIMS, sanitize } from './config.js?v=2.15.2';
+import { sceneGroups, loadDraft } from './editor.js?v=2.15.2';
+import { mediaPicker } from './mediaui.js?v=2.15.2';
+import { richToolbar, migrateList, plainText } from './richtext.js?v=2.15.2';
+import { mediaUrl, mediaInfo, exportMedia, importMedia, formatSize, cleanGroups } from './media.js?v=2.15.2';
+import { openSlideImport } from './slideimport.js?v=2.15.2';
+import { reguess, guessParts } from './songparts.js?v=2.15.2';
+import { Stage, Clock, unlockAudio, playChime } from './render.js?v=2.15.2';
 import {
   CHANNEL, PLAN_LIMITS, LIB_LIMITS, LiveView, slidesFor, loadPlan, savePlan, cleanPlan, itemId, lookFor, timerItem, replaceSlideText,
   library, setLibrary, saveLibrary, songById, songFor, itemTitle, isVideoItem, youtubeId, youtubeStart, songSlides, cleanSong, cleanLibrary, migratePlan, parsePasted,
-} from './live.js?v=2.15.1';
-import { logSongUse, songReport, reportCsv, songLog, mergeSongLog, today } from './songlog.js?v=2.15.1';
-import { openFindSong } from './findsong.js?v=2.15.1';
-import { openSchedules, openCheck } from './sunday.js?v=2.15.1';
-import { keepWeek, savedDeckIds, repointSong, schedules, setSchedules } from './schedules.js?v=2.15.1';
-import { searchYouTube, ytErrorText, youtubeSearchUrl, cleanKey, youtubeTitle } from './youtube.js?v=2.15.1';
-import { updatesPanel } from './updates.js?v=2.15.1';
-import { openHelp, startTour, tourDone, keysList } from './help.js?v=2.15.1';
-import { FREE_VERSIONS, parseRef, refLabel, getVerses, listKeyBibles, errorText } from './bible.js?v=2.15.1';
+} from './live.js?v=2.15.2';
+import { logSongUse, songReport, reportCsv, songLog, mergeSongLog, today } from './songlog.js?v=2.15.2';
+import { openFindSong } from './findsong.js?v=2.15.2';
+import { openSchedules, openCheck } from './sunday.js?v=2.15.2';
+import { keepWeek, savedDeckIds, repointSong, schedules, setSchedules } from './schedules.js?v=2.15.2';
+import { searchYouTube, ytErrorText, youtubeSearchUrl, cleanKey, youtubeTitle } from './youtube.js?v=2.15.2';
+import { updatesPanel } from './updates.js?v=2.15.2';
+import { openHelp, startTour, tourDone, keysList } from './help.js?v=2.15.2';
+import { FREE_VERSIONS, parseRef, refLabel, getVerses, listKeyBibles, errorText } from './bible.js?v=2.15.2';
 
 const toast = (text, action, onAction) => window.dispatchEvent(new CustomEvent('kairos:toast', { detail: { text, action, onAction } }));
 const DRAFT_KEY = 'kairos.draft.v1';
@@ -1382,8 +1382,8 @@ export class Presenter {
         h('li', {}, 'Go to ', link('https://console.cloud.google.com/', 'console.cloud.google.com'), ' and sign in with a Google account. The church’s account is best. Agree to the terms if it asks.'),
         h('li', { text: 'Make a project: click the project picker at the top, then New project. Name it something like “Church slides” and press Create. Make sure it’s picked at the top.' }),
         h('li', {}, 'Turn on YouTube search: open ', link('https://console.cloud.google.com/apis/library/youtube.googleapis.com', 'YouTube Data API v3'), ' and press Enable.'),
-        h('li', {}, 'Make the key: go to ', link('https://console.cloud.google.com/apis/credentials', 'Credentials'), ', press Create credentials, then API key. Copy the key it shows.'),
-        h('li', { text: 'Keep it safe (recommended): press Edit API key. Under API restrictions, pick Restrict key and check YouTube Data API v3. Save.' }),
+        h('li', {}, 'Make the key: go to ', link('https://console.cloud.google.com/apis/credentials', 'Credentials'), ', press Create credentials, then API key.'),
+        h('li', {}, h('b', { text: 'Pick the restriction: ' }), 'Google asks which APIs the key can use (API restrictions). Choose Restrict key, check ', h('b', { text: 'YouTube Data API v3' }), ', and save. If it doesn’t ask, press Edit API key and do it there. Then copy the key.'),
         h('li', { text: 'Paste the key below and press Check key.' })),
       h('div', { class: 'row stack' }, h('label', { for: 'ytKey', text: 'Your YouTube key' }), h('div', { class: 'key-row' }, key, show, check)),
       status,
@@ -2044,6 +2044,12 @@ export class Projector {
     root.insertBefore(this.cdBox, hint);
     this.vidBox = h('div', { class: 'out-video', hidden: true });
     root.insertBefore(this.vidBox, hint);
+    // Covers a YouTube video that had to start with no sound. Clicks inside YouTube's own player
+    // don't reach this window, so this sits on top to catch the one click that turns sound on.
+    this.soundBtn = h('button', { class: 'out-sound', type: 'button', hidden: true, 'aria-label': 'Turn sound on' }, h('span', { text: '🔊 Click for sound' }));
+    this.soundBtn.addEventListener('click', (e) => { e.stopPropagation(); this.markReady(); this.fullOn(); this.soundOn(); });
+    this.soundBtn.addEventListener('pointerdown', () => unlockAudio());
+    root.insertBefore(this.soundBtn, hint);
     window.addEventListener('message', (e) => this.onYt(e));
     root.addEventListener('pointerdown', () => { if (this.vEl && this.vEl.tagName === 'VIDEO' && this.vEl.muted) { this.vEl.muted = false; this.report(''); } });
     this.screen = 'words';
@@ -2124,7 +2130,18 @@ export class Projector {
     if (this.vEl && this.vEl.tagName === 'VIDEO') {
       this.vEl.muted = false;
       if (this.vState?.playing && this.vEl.paused) this.vEl.play().catch(() => {});
-    } else if (this.yt) { this.ytCmd('unMute'); this.ytApply(); }
+    } else if (this.yt) this.soundOn();
+    this.report('');
+  }
+
+  // Turn YouTube sound back on after it had to start muted.
+  soundOn() {
+    this.soundBtn.hidden = true;
+    if (!this.yt) return;
+    this.yt.muted = false;
+    this.yt.blocked = false;
+    this.ytCmd('unMute');
+    this.ytApply();
     this.report('');
   }
 
@@ -2206,14 +2223,17 @@ export class Projector {
     const v = this.vState;
     if (!v || !this.yt) return;
     if (this.yt.seq !== v.seq) { this.yt.seq = v.seq; this.ytCmd('seekTo', [v.start || 0, true]); }
+    if (this.yt.muted) this.ytCmd('mute');
     this.ytCmd(v.playing ? 'playVideo' : 'pauseVideo');
   }
 
   async applyVideo(v, black) {
     const ok = v && typeof v === 'object' && (v.kind === 'yt' ? /^[\w-]{11}$/.test(v.ref) : /^m[a-z0-9]{6,30}$/.test(v.ref));
     this.vidBox.hidden = !ok || black;
+    if (black) this.soundBtn.hidden = true;
     if (!ok) {
       if (this.vEl) { this.vEl.remove(); this.vEl = null; this.vKey = ''; this.yt = null; clearInterval(this.ytPoll); }
+      this.soundBtn.hidden = true;
       this.vState = null;
       return;
     }
@@ -2241,11 +2261,18 @@ export class Projector {
         this.vidBox.replaceChildren(el);
       } else {
         if (!navigator.onLine) { this.report('No internet right now, so YouTube videos cannot play. A saved video file works without internet.'); this.vidBox.hidden = true; this.vKey = ''; return; }
+        // Nobody has clicked this window yet, so the browser won't allow sound. Start with no sound
+        // right away (so it still plays by itself) instead of waiting to find out.
+        const startMuted = !this.ready && v.playing;
         const el = h('iframe', {
           class: 'out-yt', title: 'YouTube video', allow: 'autoplay; encrypted-media; picture-in-picture', referrerpolicy: 'strict-origin-when-cross-origin',
-          src: `${YT_ORIGIN}/embed/${v.ref}?autoplay=${v.playing ? 1 : 0}&controls=0&rel=0&playsinline=1&enablejsapi=1&start=${Math.floor(v.start)}&origin=${encodeURIComponent(location.origin)}`,
+          src: `${YT_ORIGIN}/embed/${v.ref}?autoplay=${v.playing ? 1 : 0}${startMuted ? '&mute=1' : ''}&controls=0&rel=0&playsinline=1&enablejsapi=1&start=${Math.floor(v.start)}&origin=${encodeURIComponent(location.origin)}`,
         });
-        this.yt = { seq: v.seq, t: 0, dur: 0, state: -1 };
+        this.yt = { seq: v.seq, t: 0, dur: 0, state: -1, muted: startMuted, blocked: startMuted };
+        this.soundBtn.hidden = !startMuted;
+        // Don't cover the video with the big start card: the small sound button does the same job.
+        if (startMuted) this.startCard.hidden = true;
+        if (startMuted) this.report('The video is playing with no sound. Click the projector window one time, and from then on videos play with sound.');
         el.addEventListener('load', () => {
           // Ask the YouTube player to tell us its time, so the control screen can show it.
           const hello = () => { try { el.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), YT_ORIGIN); } catch { /* ignore */ } };
@@ -2257,7 +2284,18 @@ export class Projector {
           this.ytPoll = setInterval(hello, 2000);
           // Don't count on autoplay in the link alone: tell the player to play a few times until it does.
           [400, 1200, 2500].forEach((ms) => setTimeout(() => { if (this.vEl === el && this.vState?.playing && this.yt && this.yt.state !== 1) this.ytApply(); }, ms));
-          setTimeout(() => { if (this.yt && this.vState?.playing && this.yt.state !== 1) { this.yt.blocked = true; this.report('Click the projector window once so the video can play with sound.'); } }, 4000);
+          // Still not playing? The browser blocked sound because nobody has clicked this window yet.
+          // Play it with no sound instead (always allowed), so the video still starts by itself.
+          // One click on the projector (or the Sound button on the screen) turns the sound on.
+          setTimeout(() => {
+            if (this.vEl !== el || !this.yt || !this.vState?.playing || this.yt.state === 1) return;
+            this.yt.blocked = true;
+            this.yt.muted = true;
+            this.ytCmd('mute');
+            this.ytCmd('playVideo');
+            this.soundBtn.hidden = false;
+            this.report('The video is playing with no sound. Click the projector window one time, and from then on videos play with sound.');
+          }, 1800);
         });
         this.vEl = el;
         this.vidBox.replaceChildren(el);

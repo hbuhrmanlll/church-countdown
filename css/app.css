@@ -1153,6 +1153,9 @@ details.how-more > .group { padding: 0 16px 8px; border: 0; margin: 0; }
 }
 .out-start b { font-size: 24px; }
 .out-start[hidden] { display: none; }
+.out-sound { position: fixed; inset: 0; z-index: 6; display: flex; align-items: flex-end; justify-content: flex-end; padding: 0 2vw 3vh 0; background: transparent; border: 0; cursor: pointer; }
+.out-sound span { padding: 8px 14px; border-radius: 999px; background: rgba(10,12,24,.7); color: #fff; font: 700 14px/1.2 var(--ui, system-ui); opacity: .75; }
+.out-sound[hidden] { display: none; }
 .output.idle .out-start { cursor: pointer; }
 .out-yt { pointer-events: none; }
 .proj-pill.wait { border-style: solid; border-color: rgba(245,197,66,.55); background: rgba(245,197,66,.12); color: #fde7a6; }
