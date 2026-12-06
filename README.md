@@ -105,7 +105,11 @@ Plain HTML, CSS, and JavaScript. No build step, no outside services, no tracking
 - `js/render.js` – draws the countdown screen
 - `js/editor.js`, `js/ui.js` – the editor
 - `js/templates.js` – starting points
-- `sw.js` – keeps the app working offline (update its file list when you add files)
+- `sw.js` – the update keeper: saves whole versions on the computer and only switches when the user presses Update now (Settings → Updates). It has no version number in it, so browsers don't swap it on every release.
+- `js/updates.js` – Settings → Updates: check, release notes, the reminder switch, version history, and going back
+- `changelog.json` – plain-language notes for every version (newest first)
+
+Releasing a version: add an entry at the top of `changelog.json`, then run `python3 tools/bump-version.py X.Y.Z`. That sets `?v=` everywhere and writes `version.json` with the full file list. After merging, a GitHub Action tags the release (`vX.Y.Z`), so older versions can be downloaded again from Settings → Updates.
 - `js/vendor/qrcode.js` – QR code maker by Kazuhiko Arase (MIT License)
 
 To run it on your own computer, serve the folder with any static web server (for example `python -m http.server`) and open `http://localhost:8000`.
