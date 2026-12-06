@@ -1,6 +1,6 @@
 {
- "version": "2.15.2",
- "notes": "A YouTube video now always starts by itself when it goes on stage, with Next, Start this item, or a double-click.",
+ "version": "2.15.3",
+ "notes": "Closing Jericho now closes the projector, stage, and livestream windows even when they're in full screen.",
  "files": [
   "index.html",
   "manifest.webmanifest",

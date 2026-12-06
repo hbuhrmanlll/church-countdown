@@ -1,8 +1,9 @@
 // Updates you choose. Jericho keeps whole versions saved on this computer (see sw.js) and only
 // moves to a new one when someone presses Update now. Settings → Updates also shows what changed,
 // lets you turn the update reminder off, and lets you go back to an earlier version.
-import { APP_VERSION } from './config.js?v=2.15.2';
-import { h } from './ui.js?v=2.15.2';
+import { APP_VERSION } from './config.js?v=2.15.3';
+import { h } from './ui.js?v=2.15.3';
+import { markReloading } from './windows.js?v=2.15.3';
 
 const NOTIFY = 'jericho.updates.notify';  // '0' = don't tell me about updates
 const SEEN = 'jericho.updates.seen';      // last version the What's new note was shown for
@@ -129,6 +130,7 @@ async function switchTo(version, { from, restore, onProgress }) {
   try { sessionStorage.setItem('jericho.updates.switched', APP_VERSION); } catch { /* ignore */ }
   // The projector, stage, and livestream windows restart on the same version.
   try { chan?.postMessage('reload'); } catch { /* ignore */ }
+  markReloading();
   setTimeout(() => location.reload(), 200);
 }
 
@@ -268,6 +270,7 @@ export function updatesBody() {
         h('button', { class: 'btn small ghost', type: 'button', text: 'Bring back', onclick: () => {
           if (!confirm(`Bring back your songs, Schedules, and settings from ${fmtWhen(s.at)}? Changes made after that will be lost.`)) return;
           putBack(s);
+          markReloading();
           location.reload();
         } }))));
   };
