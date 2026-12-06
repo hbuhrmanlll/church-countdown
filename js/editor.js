@@ -2,15 +2,15 @@
 import {
   FONTS, SCENE_LIST, PALETTES, LIMITS, WEEKDAYS, APP_VERSION,
   defaultText, sanitize, encodeConfig, localTimeZone, weeklyTarget, ANIMS,
-} from './config.js?v=2.15.0';
-import { Stage, Clock, unlockAudio, playChime } from './render.js?v=2.15.0';
-import { renderStill, hexToRgb } from './scenes.js?v=2.15.0';
-import { mediaPicker, chooseFile } from './mediaui.js?v=2.15.0';
-import { mediaUrl } from './media.js?v=2.15.0';
-import { TEMPLATES } from './templates.js?v=2.15.0';
-import qrcode from './vendor/qrcode.js?v=2.15.0';
-import { richToolbar, migrateList, plainText } from './richtext.js?v=2.15.0';
-import { h, group, rangeRow, colorRow, selectRow, seg, segRow, switchRow, textRow, row, contrast, sortable } from './ui.js?v=2.15.0';
+} from './config.js?v=2.15.1';
+import { Stage, Clock, unlockAudio, playChime } from './render.js?v=2.15.1';
+import { renderStill, hexToRgb } from './scenes.js?v=2.15.1';
+import { mediaPicker, chooseFile } from './mediaui.js?v=2.15.1';
+import { mediaUrl } from './media.js?v=2.15.1';
+import { TEMPLATES } from './templates.js?v=2.15.1';
+import qrcode from './vendor/qrcode.js?v=2.15.1';
+import { richToolbar, migrateList, plainText } from './richtext.js?v=2.15.1';
+import { h, group, rangeRow, colorRow, selectRow, seg, segRow, switchRow, textRow, row, contrast, sortable } from './ui.js?v=2.15.1';
 
 const DRAFT_KEY = 'kairos.draft.v1';
 const $ = (id) => document.getElementById(id);
