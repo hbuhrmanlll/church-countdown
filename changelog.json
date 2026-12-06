@@ -1,4 +1,9 @@
 [
+  { "version": "2.15.3", "date": "2026-12-06", "title": "Full screen windows close with Jericho",
+    "notes": [
+      "Closing Jericho now closes the projector, stage, and livestream windows even when they're in full screen.",
+      "They close faster too, in about 2 seconds. Update now, F5, and Ctrl+R still leave them open."
+    ] },
   { "version": "2.15.2", "date": "2026-12-06", "title": "YouTube videos start by themselves",
     "notes": [
       "A YouTube video now always starts by itself when it goes on stage, with Next, Start this item, or a double-click.",
