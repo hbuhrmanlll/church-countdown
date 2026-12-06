@@ -1,27 +1,27 @@
 // Worship mode control screen ("Run the service"): the Schedule on the left,
 // Pre-stage in the middle (get an item ready, click a slide to show it), and
 // On stage on the right (exactly what the projector shows, with Next and Back).
-import { h, selectRow, segRow, switchRow, rangeRow, studioMark, sortable } from './ui.js?v=2.14.1';
-import { FONTS, PALETTES, ANIMS, sanitize } from './config.js?v=2.14.1';
-import { sceneGroups, loadDraft } from './editor.js?v=2.14.1';
-import { mediaPicker } from './mediaui.js?v=2.14.1';
-import { richToolbar, migrateList, plainText } from './richtext.js?v=2.14.1';
-import { mediaUrl, mediaInfo, exportMedia, importMedia, formatSize, cleanGroups } from './media.js?v=2.14.1';
-import { openSlideImport } from './slideimport.js?v=2.14.1';
-import { reguess, guessParts } from './songparts.js?v=2.14.1';
-import { Stage, Clock, unlockAudio, playChime } from './render.js?v=2.14.1';
+import { h, selectRow, segRow, switchRow, rangeRow, studioMark, sortable } from './ui.js?v=2.14.2';
+import { FONTS, PALETTES, ANIMS, sanitize } from './config.js?v=2.14.2';
+import { sceneGroups, loadDraft } from './editor.js?v=2.14.2';
+import { mediaPicker } from './mediaui.js?v=2.14.2';
+import { richToolbar, migrateList, plainText } from './richtext.js?v=2.14.2';
+import { mediaUrl, mediaInfo, exportMedia, importMedia, formatSize, cleanGroups } from './media.js?v=2.14.2';
+import { openSlideImport } from './slideimport.js?v=2.14.2';
+import { reguess, guessParts } from './songparts.js?v=2.14.2';
+import { Stage, Clock, unlockAudio, playChime } from './render.js?v=2.14.2';
 import {
   CHANNEL, PLAN_LIMITS, LIB_LIMITS, LiveView, slidesFor, loadPlan, savePlan, cleanPlan, itemId, lookFor, timerItem, replaceSlideText,
   library, setLibrary, saveLibrary, songById, songFor, itemTitle, isVideoItem, youtubeId, youtubeStart, songSlides, cleanSong, cleanLibrary, migratePlan, parsePasted,
-} from './live.js?v=2.14.1';
-import { logSongUse, songReport, reportCsv, songLog, mergeSongLog, today } from './songlog.js?v=2.14.1';
-import { openFindSong } from './findsong.js?v=2.14.1';
-import { openSchedules, openCheck } from './sunday.js?v=2.14.1';
-import { keepWeek, savedDeckIds, repointSong, schedules, setSchedules } from './schedules.js?v=2.14.1';
-import { searchYouTube, ytErrorText, youtubeSearchUrl, cleanKey, youtubeTitle } from './youtube.js?v=2.14.1';
-import { updatesPanel } from './updates.js?v=2.14.1';
-import { openHelp, startTour, tourDone, keysList } from './help.js?v=2.14.1';
-import { FREE_VERSIONS, parseRef, refLabel, getVerses, listKeyBibles, errorText } from './bible.js?v=2.14.1';
+} from './live.js?v=2.14.2';
+import { logSongUse, songReport, reportCsv, songLog, mergeSongLog, today } from './songlog.js?v=2.14.2';
+import { openFindSong } from './findsong.js?v=2.14.2';
+import { openSchedules, openCheck } from './sunday.js?v=2.14.2';
+import { keepWeek, savedDeckIds, repointSong, schedules, setSchedules } from './schedules.js?v=2.14.2';
+import { searchYouTube, ytErrorText, youtubeSearchUrl, cleanKey, youtubeTitle } from './youtube.js?v=2.14.2';
+import { updatesPanel } from './updates.js?v=2.14.2';
+import { openHelp, startTour, tourDone, keysList } from './help.js?v=2.14.2';
+import { FREE_VERSIONS, parseRef, refLabel, getVerses, listKeyBibles, errorText } from './bible.js?v=2.14.2';
 
 const toast = (text, action, onAction) => window.dispatchEvent(new CustomEvent('kairos:toast', { detail: { text, action, onAction } }));
 const DRAFT_KEY = 'kairos.draft.v1';
@@ -95,9 +95,6 @@ export class Presenter {
   // The slide that Next will show: the next one in this item, or the first one of the next item.
   nextInfo() {
     const items = this.plan.items;
-    // A slide you clicked once in Pre-stage ("Picked") is what Next shows.
-    const pk = this.pickInfo();
-    if (pk) return pk;
     if (!this.live.itemId) {
       const it = this.item() || items[0];
       return { item: it || null, idx: 0, slide: slidesFor(it)[0] || null };
@@ -111,19 +108,11 @@ export class Presenter {
     return { item: null, idx: -1, slide: null };
   }
 
-  // The slide you clicked once in Pre-stage, if it's still there and not already on stage.
-  pickInfo() {
-    const p = this.pick;
-    if (!p) return null;
-    const it = this.item(p.itemId);
-    const slide = slidesFor(it)[p.idx];
-    if (!it || !slide || it.type === 'timer' || (it.id === this.live.itemId && p.idx === this.live.idx)) return null;
-    return { item: it, idx: p.idx, slide, picked: true };
-  }
-
-  // One click on a slide picks it: nothing changes on the projector, and it becomes Up next.
-  // Double-click (or double-tap) puts it on stage. With the keyboard, press Enter on a picked slide.
-  // The cards get redrawn after the first click, so the double-click is worked out by time.
+  // One click on a slide only selects it (to look at it or fix a typo). Nothing changes on the
+  // projector, and Up next stays the same, so Next keeps going in order.
+  // Double-click (or double-tap) puts it on stage, and Up next follows on from there.
+  // With the keyboard, press Enter on a selected slide. The cards get redrawn after the first
+  // click, so the double-click is worked out by time.
   slideClick(e, it, i) {
     const now = Date.now();
     const p = this.pick;
@@ -133,16 +122,14 @@ export class Presenter {
     const isLive = it.id === this.live.itemId && i === this.live.idx;
     this.pick = { itemId: it.id, idx: i };
     this.pickT = now;
-    if (isLive) { this.refreshCards(); return; }
-    this.send(); // Only Up next changes (here and on the stage screen). The projector stays the same.
     this.refreshCards();
+    if (isLive) return;
     if (fromKeys) setTimeout(() => this.cardBox?.querySelector(`.ps-card[data-i="${i}"] .ps-face`)?.focus(), 0);
   }
 
   clearPick() {
     if (!this.pick) return false;
     this.pick = null;
-    this.send();
     this.refreshCards();
     return true;
   }
@@ -219,7 +206,8 @@ export class Presenter {
     if (isVideoItem(it) && itemId !== was) { this.vPlaying = true; this.vSeq++; this.vStatus = null; }
     else if (isVideoItem(it)) this.vPlaying = true;
     this.live = { itemId, idx: Math.max(0, Math.min(n - 1, idx)) };
-    this.pick = null;
+    // A selected slide stays selected while you press Next, until it goes on stage itself.
+    if (this.pick && this.pick.itemId === itemId && this.pick.idx === this.live.idx) this.pick = null;
     this.screen = it.type === 'timer' ? 'countdown' : 'words';
     this.clear = false;
     this.logo = false;
@@ -239,7 +227,6 @@ export class Presenter {
   }
 
   step(d) {
-    if (d > 0) { const pk = this.pickInfo(); if (pk) { this.goLive(pk.item.id, pk.idx); return; } }
     if (!this.live.itemId) { const n = this.nextInfo(); if (n.item) this.goLive(n.item.id, 0); return; }
     const n = this.liveSlides().length;
     const j = this.live.idx + d;
@@ -472,7 +459,7 @@ export class Presenter {
       { el: () => this.schedCol, title: 'Your Schedule', text: 'Everything in your service, in order. Timer & Announcements is at the top, so your countdown and announcements play before service starts.' },
       { el: () => this.findBtn, title: 'Find a song online', text: 'Search for a song, check the words, and Jericho makes the slides for you, starting with a title slide.' },
       { el: () => this.addRow, title: 'Add verses, slides, and more', text: 'Press + Verse for a Bible verse: type something like John 3:16-18 and the slides are made for you. Press + Slides to bring in the pastor’s PowerPoint, a PDF, or slide pictures.' },
-      { el: () => this.preCol, title: 'Pre-stage', text: 'Click any item in the Schedule to get it ready here. Click a slide to pick it. Double-click it (or press Next) to put it on stage. See a typo? Press ✎ Edit on that slide, even while it’s live.' },
+      { el: () => this.preCol, title: 'Pre-stage', text: 'Click any item in the Schedule to get it ready here. Click a slide to select it. Double-click it to put it on stage. See a typo? Press ✎ Edit on that slide, even while it’s live.' },
       { el: () => this.monCol, title: 'On stage', text: 'This is exactly what the projector shows. Press Next (or the Space bar) to go slide by slide. Up next shows what’s coming.' },
       { el: () => this.stageBtn, title: 'Stage screen', text: 'Opens a window for a TV the worship team can see: the words now in big letters, the next words smaller, and the time.' },
       { el: () => this.savedBtn, title: 'Saved Schedules', text: 'Save this Schedule with a name and start from it next week. Last week’s Schedule is kept here by itself too.' },
@@ -1014,8 +1001,8 @@ export class Presenter {
       return;
     }
     head.append(it.type === 'deck'
-      ? h('p', { class: 'hint ps-hint', text: 'Click a slide to pick it (nobody sees it yet). Double-click it, or press Next, to put it on stage. These are pictures of the slides, so to change words, fix the deck and add it again.' })
-      : h('p', { class: 'hint ps-hint' }, 'Click a slide to pick it (nobody sees it yet). Double-click it, or press Next, to put it on stage. See a typo? Press ', h('b', { text: '✎ Edit' }), ' on that slide and fix it, even while it’s live.'));
+      ? h('p', { class: 'hint ps-hint', text: 'Click a slide to select it (nobody sees it, and Up next stays the same). Double-click it to put it on stage. These are pictures of the slides, so to change words, fix the deck and add it again.' })
+      : h('p', { class: 'hint ps-hint' }, 'Click a slide to select it (nobody sees it, and Up next stays the same). Double-click it to put it on stage. See a typo? Press ', h('b', { text: '✎ Edit' }), ' on that slide and fix it, even while it’s live.'));
     // Jump to: one button for each part of the song.
     const parts = [];
     slides.forEach((s, i) => { const lab = s.label || ''; if (lab && !parts.some((p) => p.label === lab)) parts.push({ label: lab, i }); });
@@ -1193,7 +1180,7 @@ export class Presenter {
     slides.forEach((s, i) => {
       const live = it.id === this.live.itemId && i === this.live.idx;
       const next = !live && nx.item && nx.item.id === it.id && nx.idx === i;
-      const picked = next && nx.picked;
+      const picked = !live && this.pick && this.pick.itemId === it.id && this.pick.idx === i;
       const editing = this.quick && this.quick.itemId === it.id && this.quick.idx === i;
       const label = s.label || (it.type === 'song' ? 'Words' : 'Slide');
       const card = h('div', { class: 'ps-card' + (live ? ' live' : '') + (next ? ' next' : '') + (picked ? ' picked' : ''), 'data-i': i },
@@ -1201,7 +1188,7 @@ export class Presenter {
 
         // "Up next" and "Picked" go in the top row every card already has, so a card never changes
         // height when you click it. If it did, the second click of a double-click could miss.
-        h('div', { class: 'ps-meta' + (next ? ' flag' : '') }, next ? h('span', { class: 'ps-flag' }, h('b', { text: picked ? `${i + 1} · ✔ Picked` : `${i + 1} · Up next →`, title: picked ? 'Double-click it or press Next to put it on stage' : undefined })) : h('span', { text: `${i + 1} · ${label}` }),
+        h('div', { class: 'ps-meta' + (picked ? ' flag sel' : next ? ' flag' : '') }, picked || next ? h('span', { class: 'ps-flag' }, h('b', { text: `${i + 1} · ` + (picked && next ? '✔ Selected · Up next →' : picked ? '✔ Selected' : 'Up next →'), title: picked ? 'Double-click it to put it on stage' : undefined })) : h('span', { text: `${i + 1} · ${label}` }),
           canEdit && !editing ? h('button', { class: 'btn tiny', type: 'button', text: '✎ Edit', 'aria-label': `Edit slide ${i + 1}`, onclick: () => { this.quick = { itemId: it.id, idx: i, draft: s.text + (s.title ? '\n' + (s.sub || 'Artist: ') : '') }; this.refreshCards(); setTimeout(() => box.querySelector('textarea')?.focus(), 20); } }) : null));
       if (editing) {
         const ta = h('textarea', { class: 'input', rows: Math.max(3, this.quick.draft.split('\n').length + 1), 'aria-label': `Words for slide ${i + 1}` });
@@ -1221,11 +1208,11 @@ export class Presenter {
         if (s.pic) {
           const img = h('img', { class: 'ps-pic', alt: '', loading: 'lazy' });
           mediaUrl(s.pic).then((u) => { if (u) img.src = u; else img.replaceWith(h('span', { class: 'ps-words', text: 'Slide picture missing' })); });
-          card.append(h('button', { class: 'ps-face is-pic', type: 'button', title: 'Click to pick. Double-click to put on stage.', 'aria-label': `Slide ${i + 1}. ${picked ? 'Picked. Press Enter to put it on stage.' : 'Press Enter to pick it.'}`, onclick: (e) => this.slideClick(e, it, i) }, img));
+          card.append(h('button', { class: 'ps-face is-pic', type: 'button', title: 'Click to select. Double-click to put on stage.', 'aria-label': `Slide ${i + 1}. ${picked ? 'Selected. Press Enter to put it on stage.' : 'Press Enter to select it.'}`, onclick: (e) => this.slideClick(e, it, i) }, img));
           box.append(card);
           return;
         }
-        card.append(h('button', { class: 'ps-face', type: 'button', title: 'Click to pick. Double-click to put on stage.', 'aria-label': `Slide ${i + 1} (${label}). ${picked ? 'Picked. Press Enter to put it on stage.' : 'Press Enter to pick it.'}`, style: { background: `linear-gradient(160deg, ${look.c1}66, ${look.base} 72%)` }, onclick: (e) => this.slideClick(e, it, i) },
+        card.append(h('button', { class: 'ps-face', type: 'button', title: 'Click to select. Double-click to put on stage.', 'aria-label': `Slide ${i + 1} (${label}). ${picked ? 'Selected. Press Enter to put it on stage.' : 'Press Enter to select it.'}`, style: { background: `linear-gradient(160deg, ${look.c1}66, ${look.base} 72%)` }, onclick: (e) => this.slideClick(e, it, i) },
           h('span', { class: 'ps-words', text: s.text }), s.sub ? h('span', { class: 'ps-sub', text: s.sub }) : null,
           s.credit ? h('span', { class: 'sl-credit', text: 'Credit line' }) : null));
       }
@@ -1840,7 +1827,7 @@ export class Presenter {
     const n = this.nextInfo();
     this.nextView.setLook(lookFor(this.plan, n.item));
     this.nextView.show({ text: n.slide && !n.slide.timer ? n.slide.text : n.slide && n.slide.timer ? 'Timer & Announcements' : '', sub: n.slide ? n.slide.sub : '', pic: n.slide ? n.slide.pic || '' : '', credit: '' });
-    this.nextLabel.textContent = (n.picked ? 'Picked: ' : '') + (!n.slide ? 'End of the schedule' : n.item.id !== this.live.itemId ? (n.picked ? `${itemTitle(n.item)} · ${n.idx + 1}` : 'Starts ' + itemTitle(n.item)) : `${n.slide.label || 'Slide'} · ${n.idx + 1}`);
+    this.nextLabel.textContent = !n.slide ? 'End of the schedule' : n.item.id !== this.live.itemId ? 'Starts ' + itemTitle(n.item) : `${n.slide.label || 'Slide'} · ${n.idx + 1}`;
   }
 
   updateButtons() {

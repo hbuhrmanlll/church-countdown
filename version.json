@@ -1,6 +1,6 @@
 {
- "version": "2.14.1",
- "notes": "One click on a slide in Pre-stage now just picks it. Nothing changes on the projector, and it shows as Up next.",
+ "version": "2.14.2",
+ "notes": "One click on a slide in Pre-stage now only selects it, so you can look at it or fix a typo. Up next stays the same, and Next keeps going in order.",
  "files": [
   "index.html",
   "manifest.webmanifest",

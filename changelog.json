@@ -1,4 +1,9 @@
 [
+  { "version": "2.14.2", "date": "2026-12-06", "title": "Selecting a slide keeps your order",
+    "notes": [
+      "One click on a slide in Pre-stage now only selects it, so you can look at it or fix a typo. Up next stays the same, and Next keeps going in order.",
+      "Double-click a slide to put it on stage. Up next then follows on from there."
+    ] },
   { "version": "2.14.1", "date": "2026-12-06", "title": "Pick a slide before it goes on stage",
     "notes": [
       "One click on a slide in Pre-stage now just picks it. Nothing changes on the projector, and it shows as Up next.",
