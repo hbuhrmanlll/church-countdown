@@ -1,25 +1,27 @@
 // Worship mode control screen ("Run the service"): the Schedule on the left,
 // Pre-stage in the middle (get an item ready, click a slide to show it), and
 // On stage on the right (exactly what the projector shows, with Next and Back).
-import { h, selectRow, segRow, switchRow, rangeRow, studioMark, sortable } from './ui.js?v=2.13.2';
-import { FONTS, PALETTES, ANIMS, sanitize } from './config.js?v=2.13.2';
-import { sceneGroups, loadDraft } from './editor.js?v=2.13.2';
-import { mediaPicker } from './mediaui.js?v=2.13.2';
-import { richToolbar, migrateList, plainText } from './richtext.js?v=2.13.2';
-import { mediaUrl, mediaInfo, exportMedia, importMedia, formatSize, cleanGroups } from './media.js?v=2.13.2';
-import { openSlideImport } from './slideimport.js?v=2.13.2';
-import { reguess, guessParts } from './songparts.js?v=2.13.2';
-import { Stage, Clock, unlockAudio, playChime } from './render.js?v=2.13.2';
+import { h, selectRow, segRow, switchRow, rangeRow, studioMark, sortable } from './ui.js?v=2.14.0';
+import { FONTS, PALETTES, ANIMS, sanitize } from './config.js?v=2.14.0';
+import { sceneGroups, loadDraft } from './editor.js?v=2.14.0';
+import { mediaPicker } from './mediaui.js?v=2.14.0';
+import { richToolbar, migrateList, plainText } from './richtext.js?v=2.14.0';
+import { mediaUrl, mediaInfo, exportMedia, importMedia, formatSize, cleanGroups } from './media.js?v=2.14.0';
+import { openSlideImport } from './slideimport.js?v=2.14.0';
+import { reguess, guessParts } from './songparts.js?v=2.14.0';
+import { Stage, Clock, unlockAudio, playChime } from './render.js?v=2.14.0';
 import {
   CHANNEL, PLAN_LIMITS, LIB_LIMITS, LiveView, slidesFor, loadPlan, savePlan, cleanPlan, itemId, lookFor, timerItem, replaceSlideText,
   library, setLibrary, saveLibrary, songById, songFor, itemTitle, isVideoItem, youtubeId, youtubeStart, songSlides, cleanSong, cleanLibrary, migratePlan, parsePasted,
-} from './live.js?v=2.13.2';
-import { logSongUse, songReport, reportCsv, songLog, mergeSongLog, today } from './songlog.js?v=2.13.2';
-import { openFindSong } from './findsong.js?v=2.13.2';
-import { openSchedules, openCheck } from './sunday.js?v=2.13.2';
-import { keepWeek, savedDeckIds, repointSong, schedules, setSchedules } from './schedules.js?v=2.13.2';
-import { openHelp, startTour, tourDone, keysList } from './help.js?v=2.13.2';
-import { FREE_VERSIONS, parseRef, refLabel, getVerses, listKeyBibles, errorText } from './bible.js?v=2.13.2';
+} from './live.js?v=2.14.0';
+import { logSongUse, songReport, reportCsv, songLog, mergeSongLog, today } from './songlog.js?v=2.14.0';
+import { openFindSong } from './findsong.js?v=2.14.0';
+import { openSchedules, openCheck } from './sunday.js?v=2.14.0';
+import { keepWeek, savedDeckIds, repointSong, schedules, setSchedules } from './schedules.js?v=2.14.0';
+import { searchYouTube, ytErrorText, youtubeSearchUrl, cleanKey, youtubeTitle } from './youtube.js?v=2.14.0';
+import { updatesPanel } from './updates.js?v=2.14.0';
+import { openHelp, startTour, tourDone, keysList } from './help.js?v=2.14.0';
+import { FREE_VERSIONS, parseRef, refLabel, getVerses, listKeyBibles, errorText } from './bible.js?v=2.14.0';
 
 const toast = (text, action, onAction) => window.dispatchEvent(new CustomEvent('kairos:toast', { detail: { text, action, onAction } }));
 const DRAFT_KEY = 'kairos.draft.v1';
@@ -483,10 +485,13 @@ export class Presenter {
         this.churchPanel(),
         this.lookPanel(),
         this.biblePanel(),
+        this.ytPanel(),
         this.licensePanel(),
         this.reportPanel(),
         this.backupPanel(),
+        this.updatesDetails = updatesPanel(),
         h('details', { class: 'look' }, h('summary', { text: 'Keyboard shortcuts' }), keysList()),
+        this.aboutDetails = this.aboutPanel(),
       ));
     dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
     return dlg;
@@ -497,7 +502,10 @@ export class Presenter {
     this.fillReport?.();
     if (open === 'church') this.churchDetails.open = true;
     if (open === 'license') this.licenseDetails.open = true;
+    if (open === 'youtube') this.ytDetails.open = true;
     this.settingsDlg.showModal();
+    if (open === 'youtube') setTimeout(() => this.ytDetails.scrollIntoView({ block: 'start' }), 30);
+    if (open === 'updates') { this.updatesDetails.openTo(); setTimeout(() => this.updatesDetails.scrollIntoView({ block: 'start' }), 30); }
     if (open === 'license') setTimeout(() => this.licenseDetails.scrollIntoView({ block: 'start' }), 30);
   }
 
@@ -1313,6 +1321,60 @@ export class Presenter {
       h('p', { class: 'hint small', text: 'Their sign-up pages may look a little different from these steps. Your key stays on this computer only. It isn’t put in backup files, so add it again on a new computer.' }));
   }
 
+  // Settings → YouTube search: the church's own free key, with plain steps to get one.
+  ytPanel() {
+    const st = library().settings;
+    const key = h('input', { class: 'input', id: 'ytKey', type: 'password', autocomplete: 'off', spellcheck: 'false', maxlength: 100, placeholder: 'Paste your YouTube key here', value: st.ytKey });
+    const show = h('button', { class: 'btn small', type: 'button', text: 'Show', onclick: () => { key.type = key.type === 'password' ? 'text' : 'password'; show.textContent = key.type === 'password' ? 'Show' : 'Hide'; } });
+    const status = h('p', { class: 'hint', role: 'status', text: st.ytKey ? 'A key is saved. Search works when you add a YouTube video.' : '' });
+    const check = h('button', { class: 'btn small primary', type: 'button', text: 'Check key', onclick: async () => {
+      const k = cleanKey(key.value);
+      if (!k) { st.ytKey = ''; this.saveLib(); status.textContent = 'Key removed. Search on YouTube still opens YouTube in a new tab.'; return; }
+      check.disabled = true; status.textContent = 'Checking…';
+      try {
+        await searchYouTube(k, 'worship', 1);
+        st.ytKey = k; this.saveLib();
+        status.textContent = 'It works. When you add a YouTube video, type a song name and press Search.';
+      } catch (e) { status.textContent = ytErrorText(e); }
+      finally { check.disabled = false; }
+    } });
+    const link = (href, text) => h('a', { href, target: '_blank', rel: 'noopener noreferrer', text });
+    this.ytDetails = h('details', { class: 'look' },
+      h('summary', { text: 'YouTube search' }),
+      h('p', { class: 'hint', text: 'Search YouTube right inside Jericho when you add a YouTube video, then click a video to add it. It needs a free YouTube key from Google, made just for your church. Without a key, Search on YouTube opens YouTube in a new tab and you paste the link.' }),
+      h('p', { class: 'hint', text: 'Videos still play in the regular YouTube player. If this computer is signed in to YouTube Premium in this browser, Premium still skips the ads.' }),
+      h('h4', { class: 'set-sub', text: 'Get your free YouTube key (about 10 minutes)' }),
+      h('ol', { class: 'help-list steps' },
+        h('li', {}, 'Go to ', link('https://console.cloud.google.com/', 'console.cloud.google.com'), ' and sign in with a Google account. The church’s account is best. Agree to the terms if it asks.'),
+        h('li', { text: 'Make a project: click the project picker at the top, then New project. Name it something like “Church slides” and press Create. Make sure it’s picked at the top.' }),
+        h('li', {}, 'Turn on YouTube search: open ', link('https://console.cloud.google.com/apis/library/youtube.googleapis.com', 'YouTube Data API v3'), ' and press Enable.'),
+        h('li', {}, 'Make the key: go to ', link('https://console.cloud.google.com/apis/credentials', 'Credentials'), ', press Create credentials, then API key. Copy the key it shows.'),
+        h('li', { text: 'Keep it safe (recommended): press Edit API key. Under API restrictions, pick Restrict key and check YouTube Data API v3. Save.' }),
+        h('li', { text: 'Paste the key below and press Check key.' })),
+      h('div', { class: 'row stack' }, h('label', { for: 'ytKey', text: 'Your YouTube key' }), h('div', { class: 'key-row' }, key, show, check)),
+      status,
+      h('p', { class: 'hint small', text: 'It’s free. Google gives each key about 100 searches a day, which resets at midnight Pacific time. Google’s pages may look a little different from these steps. Your key stays on this computer only and isn’t put in backup files.' }));
+    return this.ytDetails;
+  }
+
+  // Settings → About: the same About as the Timer & Announcements side, so you never have to switch sides.
+  aboutPanel() {
+    const body = h('div', { class: 'about-in' });
+    const d = h('details', { class: 'look about-panel' }, h('summary', { text: 'About Jericho and a note from Harry' }), body);
+    const fill = () => {
+      const src = document.querySelector('#aboutDlg .dlg-body');
+      if (!src) return;
+      const copy = src.cloneNode(true);
+      copy.querySelector('.dlg-actions')?.remove();
+      copy.querySelectorAll('[id]').forEach((e) => e.removeAttribute('id'));
+      copy.querySelectorAll('details').forEach((x) => { x.open = true; });
+      body.replaceChildren(...copy.childNodes,
+        h('div', { class: 'btn-row' }, h('button', { class: 'btn small', type: 'button', text: 'Updates', onclick: () => { this.updatesDetails.openTo(); this.updatesDetails.scrollIntoView({ block: 'start' }); } })));
+    };
+    d.addEventListener('toggle', () => { if (d.open) fill(); });
+    return d;
+  }
+
   // Save a quick fix from ✎ Edit back into the song (or the words item).
   saveQuick(it, slide, value) {
     if (it.type === 'song') {
@@ -1345,6 +1407,12 @@ export class Presenter {
     let refreshCtl = null;
     const title = h('input', { class: 'input', id: 'itTitle', type: 'text', maxlength: PLAN_LIMITS.title, placeholder: it.type === 'youtube' ? 'YouTube video' : 'Video name', value: it.title });
     title.addEventListener('input', () => { it.title = title.value; changed(); });
+    // Fill the name from the video, unless you typed your own.
+    let lastAuto = '';
+    const nameIt = (name) => {
+      if (it.title.trim() && it.title !== 'YouTube video' && it.title !== lastAuto) return;
+      it.title = name.slice(0, PLAN_LIMITS.title); lastAuto = it.title; title.value = it.title; changed();
+    };
     const srcSeg = h('div', { class: 'seg full', role: 'radiogroup', 'aria-label': 'Where the video comes from' },
       ...[['video', 'Video file'], ['youtube', 'YouTube link']].map(([v, l]) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(it.type === v), text: l,
         onclick: () => { if (it.type !== v) { it.type = v; changed(); this.renderSlides(); } } })));
@@ -1364,11 +1432,59 @@ export class Presenter {
       url.addEventListener('input', () => {
         const id = youtubeId(url.value);
         msg.textContent = url.value.trim() && !id ? "That doesn't look like a YouTube link. It should look like youtube.com/watch?v=… or youtu.be/…" : '';
-        if (id !== it.yt || youtubeStart(url.value) !== it.start) { it.yt = id; it.start = id ? youtubeStart(url.value) : 0; changed(); showThumb(); }
+        if (id !== it.yt || youtubeStart(url.value) !== it.start) {
+          const newVideo = id !== it.yt;
+          it.yt = id; it.start = id ? youtubeStart(url.value) : 0; changed(); showThumb();
+          // A pasted link: fill in the name from YouTube (you can still type your own).
+          if (id && newVideo) youtubeTitle(id).then((name) => { if (name && it.yt === id) nameIt(name); });
+        }
       });
       showThumb();
+      // Find a video: search inside Jericho with the church's key, or open YouTube in a new tab.
+      const key = library().settings.ytKey;
+      const q = h('input', { class: 'input', id: 'ytQ', type: 'search', placeholder: 'Song or video name, like Way Maker', autocomplete: 'off' });
+      const results = h('div', { class: 'yt-results' });
+      const setVideo = (id, name) => {
+        it.yt = id; it.start = 0;
+        if (name) nameIt(name);
+        url.value = `https://youtu.be/${id}`; msg.textContent = '';
+        changed(); showThumb();
+      };
+      const run = async () => {
+        const text = q.value.trim();
+        if (!text) { q.focus(); return; }
+        if (!key) { window.open(youtubeSearchUrl(text), '_blank', 'noopener'); return; }
+        results.replaceChildren(h('p', { class: 'hint', text: 'Searching…' }));
+        try {
+          const list = await searchYouTube(key, text);
+          const mark = () => results.querySelectorAll('.yt-hit').forEach((b) => {
+            const on = b.dataset.id === it.yt;
+            b.setAttribute('aria-pressed', String(on));
+            b.querySelector('.yt-pick').textContent = on ? '✓ Added' : 'Use this';
+          });
+          results.replaceChildren(...(list.length ? list.map((v) => h('button', { class: 'yt-hit', type: 'button', 'data-id': v.id, title: v.title,
+            onclick: () => { setVideo(v.id, v.title); mark(); } },
+            h('img', { src: v.thumb, alt: '', referrerpolicy: 'no-referrer', loading: 'lazy' }),
+            h('span', { class: 'yt-hit-text' }, h('b', { text: v.title }), h('small', { text: v.channel })),
+            h('span', { class: 'yt-pick' }))) : [h('p', { class: 'hint', text: 'Nothing found. Try fewer words.' })]));
+          mark();
+        } catch (e) { results.replaceChildren(h('p', { class: 'hint', text: ytErrorText(e) })); }
+      };
+      q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); run(); } });
+      const pasteB = h('button', { class: 'btn small', type: 'button', text: 'Paste link', onclick: async () => {
+        try { const t = await navigator.clipboard.readText(); url.value = t.trim(); url.dispatchEvent(new Event('input')); } catch { url.focus(); msg.textContent = 'Click in the YouTube link box and press Ctrl+V to paste.'; }
+      } });
+      const finder = h('div', { class: 'yt-find' },
+        h('div', { class: 'row stack' }, h('label', { for: 'ytQ', text: 'Find a video' }),
+          h('div', { class: 'key-row' }, q,
+            h('button', { class: 'btn small primary', type: 'button', text: key ? 'Search' : 'Search on YouTube ↗', onclick: run }),
+            key ? h('button', { class: 'btn small ghost', type: 'button', text: 'Open YouTube ↗', title: 'Search on YouTube itself, in a new tab', onclick: () => window.open(youtubeSearchUrl(q.value), '_blank', 'noopener') }) : null)),
+        key ? null : h('p', { class: 'hint' }, 'YouTube opens in a new tab. Pick a video, copy its link (Share → Copy), come back, and press Paste link. ',
+          h('button', { class: 'linkish', type: 'button', text: 'Search right here instead (set up in Settings → YouTube search)', onclick: () => this.openSettings('youtube') })),
+        results);
       source = h('div', {},
-        h('div', { class: 'row stack' }, h('label', { for: 'ytUrl', text: 'YouTube link' }), url), msg, thumb,
+        finder,
+        h('div', { class: 'row stack' }, h('label', { for: 'ytUrl', text: 'YouTube link' }), h('div', { class: 'key-row' }, url, pasteB)), msg, thumb,
         h('p', { class: 'hint', text: 'Needs internet. YouTube may show an ad first, and some videos can only be played on YouTube itself. For Sunday morning, a saved video file is the safest choice.' }));
     }
     const ready = () => (it.type === 'youtube' ? !!it.yt : !!it.media);
@@ -1694,8 +1810,8 @@ export class Presenter {
     const media = await exportMedia(withVideos ? ['image', 'video'] : ['image']);
     let timer = null;
     try { timer = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); } catch { /* none */ }
-    // The Bible key stays on this computer. It doesn't go into backup files.
-    const lib = { ...library(), settings: { ...library().settings, bibleKey: '', bibleList: [] } };
+    // The Bible and YouTube keys stay on this computer. They don't go into backup files.
+    const lib = { ...library(), settings: { ...library().settings, bibleKey: '', bibleList: [], ytKey: '' } };
     const data = { kind: 'jericho-backup', v: 2, saved: new Date().toISOString(), library: lib, plan: this.plan, timer, songLog: songLog(), schedules: schedules(), media };
     const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
     const church = (library().settings.church || '').replace(/[^\w -]+/g, '').trim().replace(/\s+/g, '-').slice(0, 30).toLowerCase();

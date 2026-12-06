@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https://i.ytimg.com; font-src 'self'; connect-src 'self' https://lrclib.net https://bible.helloao.org https://rest.api.bible; media-src 'self' blob:; frame-src https://www.youtube.com https://www.youtube-nocookie.com; object-src 'none'; base-uri 'none'; form-action 'none'; manifest-src 'self'; worker-src 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https://i.ytimg.com; font-src 'self'; connect-src 'self' https://lrclib.net https://bible.helloao.org https://rest.api.bible https://www.googleapis.com https://www.youtube.com; media-src 'self' blob:; frame-src https://www.youtube.com https://www.youtube-nocookie.com; object-src 'none'; base-uri 'none'; form-action 'none'; manifest-src 'self'; worker-src 'self'">
   <meta name="referrer" content="no-referrer">
   <meta name="description" content="Free church presentation app: song words, a countdown with announcements, and a stage screen. No account needed.">
   <meta name="theme-color" content="#0b1026">
@@ -16,8 +16,8 @@
   <meta name="apple-mobile-web-app-title" content="Jericho">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="stylesheet" href="css/fonts.css">
-  <link rel="stylesheet" href="css/app.css?v=2.13.2">
-  <script type="module" src="js/main.js?v=2.13.2"></script>
+  <link rel="stylesheet" href="css/app.css?v=2.14.0">
+  <script type="module" src="js/main.js?v=2.14.0"></script>
 </head>
 <body>
   <noscript><p class="noscript">This countdown needs JavaScript turned on.</p></noscript>
@@ -184,11 +184,21 @@
       <p>A free presentation app for churches: song words, a countdown with announcements, and a stage screen. Everything is saved on your own computer. There are no accounts, and nothing is stored on a server.</p>
       <p class="muted small">Named for the walls of Jericho (Joshua 6), where God’s people simply followed His plan, step by step.</p>
       <p>Made by Harry Buhrman (HB3).</p>
+      <details class="look about-note" open>
+        <summary>A note from Harry</summary>
+        <p>Hi, I’m Harry. I made Jericho to help churches that can’t afford monthly subscriptions for presentation software. It’s free.</p>
+        <p>I’m not a company, and I don’t do this full time. Jericho is offered as is. I’ll do my best to answer questions and fix problems as they come in, so thanks for your patience.</p>
+        <p>I’d love to hear your feedback, good or bad: <a id="feedbackMail" href="mailto:hb3games26@gmail.com">hb3games26@gmail.com</a></p>
+        <p id="donateLine" hidden>If Jericho has helped your church and you’d like to help with future versions, you can give through <span id="donateLinks"></span>. It’s never required.</p>
+      </details>
+      <details class="look about-note">
+        <summary>Support for older versions</summary>
+        <p>You can stay on or go back to an older version any time (Settings → Updates). Versions more than about 5 versions old may not be supported anymore. If something stops working in an older version, the fix will be in a newer one.</p>
+      </details>
       <p class="muted small">Fonts are used under the SIL Open Font License. See the <a href="https://github.com/hbuhrmanlll/church-countdown" target="_blank" rel="noopener noreferrer">project page</a> for details.</p>
       <p class="muted small">&copy; <span id="yearText"></span> Harry Buhrman</p>
-      <p class="update-line" id="updateLine" aria-live="polite"></p>
       <div class="dlg-actions">
-        <button class="btn ghost" type="button" id="updateBtn">Check for updates</button>
+        <button class="btn ghost" type="button" id="updateBtn">Updates</button>
         <button class="btn primary" value="close">Close</button>
       </div>
     </form>

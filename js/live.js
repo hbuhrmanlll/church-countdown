@@ -1,9 +1,9 @@
 // Shared pieces for Worship mode: the lyric screen, lyric splitting, and the
 // saved service plan. Used by the control screen and the projector window.
-import { SceneRunner } from './scenes.js?v=2.13.2';
-import { mediaUrl } from './media.js?v=2.13.2';
-import { FONTS, PALETTES, SCENE_LIST, ANIMS, animFrames, cleanBg, mediaId } from './config.js?v=2.13.2';
-import { parseRef, refLabel } from './bible.js?v=2.13.2';
+import { SceneRunner } from './scenes.js?v=2.14.0';
+import { mediaUrl } from './media.js?v=2.14.0';
+import { FONTS, PALETTES, SCENE_LIST, ANIMS, animFrames, cleanBg, mediaId } from './config.js?v=2.14.0';
+import { parseRef, refLabel } from './bible.js?v=2.14.0';
 
 export const CHANNEL = 'kairos-live';
 const PLAN_KEY = 'kairos.service.v1';
@@ -90,6 +90,7 @@ export function cleanLibrary(input) {
       logo: mediaId(st.logo),
       bibleKey: str(st.bibleKey, 100).replace(/[^A-Za-z0-9_-]/g, ''),
       bibleDefault: str(st.bibleDefault, 60),
+      ytKey: str(st.ytKey, 100).replace(/[^A-Za-z0-9_-]/g, ''),
       bibleList: (Array.isArray(st.bibleList) ? st.bibleList : []).slice(0, 60).filter((b) => b && typeof b === 'object' && /^[\w-]{3,40}$/.test(b.id || ''))
         .map((b) => ({ id: b.id, abbr: str(b.abbr, 20), name: str(b.name, 100) })),
       v2: st.v2 === true,

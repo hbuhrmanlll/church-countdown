@@ -1,0 +1,22 @@
+# Tags each released version (v2.14.0, ...) when it reaches main.
+# Settings → Updates → Go back downloads older versions from these tags.
+name: Tag release
+on:
+  push:
+    branches: [main]
+    paths: [version.json]
+permissions:
+  contents: write
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag the version in version.json
+        run: |
+          v=$(python3 -c "import json; print(json.load(open('version.json'))['version'])")
+          if git ls-remote --exit-code --tags origin "refs/tags/v$v" >/dev/null; then
+            echo "v$v is already tagged"
+          else
+            git tag "v$v" && git push origin "v$v"
+          fi
