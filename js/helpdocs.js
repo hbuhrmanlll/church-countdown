@@ -321,7 +321,7 @@ export const TOPICS = [
   { a: 10, t: 'The projector or livestream window didn’t close with Jericho', k: 'close window stays open still open didn’t close projector stage livestream obs',
     x: ['• Give it about 6 seconds. The windows wait a moment in case Jericho is only reloading.',
       '• Is Jericho still open somewhere else, like another window or browser tab? The other windows stay open while any Jericho window is open.',
-      '• Browsers only let Jericho close windows Jericho opened itself. If you opened the projector page by hand, it shows “Jericho was closed” instead. Close it yourself.',
+      '• Browsers only let Jericho close windows Jericho opened itself. Windows opened with the Open projector, Stage screen, and Livestream buttons always close. If you typed the projector’s address into a tab yourself, the browser won’t let Jericho close it, so it shows “Jericho was closed” instead. Close that one yourself.',
       '• OBS keeps its own copy of the livestream bar. Closing Jericho closes the window, and OBS just shows nothing until you open it again.'] },
   { a: 10, t: 'I clicked a slide and it didn’t go on stage', k: 'click slide nothing happens not showing projector double click picked',
     x: ['That’s on purpose. One click only picks a slide (it gets a “✔ Picked” bar). Double-click it, or press Next, to put it on stage.',
