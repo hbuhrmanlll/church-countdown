@@ -1199,3 +1199,22 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; justif
 .about-note { margin: 10px 0; text-align: left; }
 .about-note p { font-size: 14px; line-height: 1.5; margin: 6px 0 10px; }
 .about-link { align-self: flex-start; }
+
+/* v2.14: find a YouTube video */
+.yt-find { display: grid; gap: 8px; margin-bottom: 10px; }
+.yt-find .key-row .input { flex: 1; min-width: 0; }
+.yt-results { display: grid; gap: 6px; max-height: 360px; overflow: auto; }
+.yt-results:empty { display: none; }
+.yt-hit { display: grid; grid-template-columns: 112px minmax(0, 1fr) auto; gap: 10px; align-items: center; text-align: left; padding: 6px; border-radius: 10px;
+  background: var(--surface-2); border: 1px solid var(--line); color: var(--text); cursor: pointer; font: inherit; }
+.yt-hit:hover { border-color: var(--line-2); }
+.yt-hit[aria-pressed="true"] { border: 2px solid #fff; }
+.yt-hit img { width: 112px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; background: #000; }
+.yt-hit-text { display: grid; gap: 2px; min-width: 0; }
+.yt-hit-text b { font-size: 14px; line-height: 1.3; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.yt-hit-text small { color: var(--muted); font-size: 12px; }
+.yt-pick { font: 600 12px/1 var(--ui); padding: 6px 8px; border-radius: 6px; border: 1px solid var(--line-2); white-space: nowrap; }
+.linkish { background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; }
+.about-in .studio-mark { display: block; margin-top: 6px; }
+.about-in h2 { font: 600 22px/1.2 var(--display); margin: 8px 0 2px; }
+.about-in p { font-size: 14px; line-height: 1.5; }

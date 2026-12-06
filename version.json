@@ -74,6 +74,7 @@
   "js/vendor/pdfjs/standard_fonts/LiberationSans-Italic.ttf",
   "js/vendor/pdfjs/standard_fonts/LiberationSans-Regular.ttf",
   "js/vendor/qrcode.js",
+  "js/youtube.js",
   "js/zip.js"
  ]
 }

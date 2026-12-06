@@ -6,7 +6,8 @@
       "Go back to an earlier version if something in an update doesn't work for you. Your songs, Schedules, and pictures stay.",
       "Jericho saves a copy of your songs and settings before every update, so you can bring them back if you need to.",
       "After going back, you can email us why you went back and what you didn't like, with the versions already filled in.",
-      "About has a note from Harry about why he made Jericho, plus how support works for older versions."
+      "About is now in Settings on the Worship side too, with a note from Harry about why he made Jericho and how support works for older versions.",
+      "Find a YouTube video right inside Jericho: search with your church's free YouTube key (Settings → YouTube search), or open YouTube in a new tab and paste the link. The video's name fills in by itself."
     ] },
   { "version": "2.13.2", "date": "2026-12-05", "title": "One click starts the projector",
     "notes": ["Click the projector window one time and it goes full screen. After that, videos play with sound from Jericho, so you never touch the projector during the service.", "Esc leaves full screen."] },
