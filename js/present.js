@@ -489,6 +489,7 @@ export class Presenter {
         this.backupPanel(),
         this.updatesDetails = updatesPanel(),
         h('details', { class: 'look' }, h('summary', { text: 'Keyboard shortcuts' }), keysList()),
+        h('button', { class: 'btn small ghost about-link', type: 'button', text: 'About Jericho and a note from Harry', onclick: () => { dlg.close(); document.getElementById('aboutDlg')?.showModal(); } }),
       ));
     dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
     return dlg;

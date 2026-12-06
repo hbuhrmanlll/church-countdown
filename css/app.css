@@ -1194,3 +1194,8 @@ details.how-more > .group { padding: 0 16px 8px; border: 0; margin: 0; }
 .upd-feedback { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 6px; }
 .upd-feedback .hint { margin: 4px 0 8px; }
 a.btn { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+.upd-old { display: inline-block; margin-left: 8px; font: 700 10px/1 var(--ui); letter-spacing: .06em; padding: 3px 6px; border-radius: 5px; border: 1px dashed var(--line-2); color: var(--muted); }
+#aboutDlg { width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 48px); }
+.about-note { margin: 10px 0; text-align: left; }
+.about-note p { font-size: 14px; line-height: 1.5; margin: 6px 0 10px; }
+.about-link { align-self: flex-start; }

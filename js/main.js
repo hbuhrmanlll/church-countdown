@@ -5,7 +5,7 @@ import { Editor, loadDraft } from './editor.js?v=2.14.0';
 import { TEMPLATES } from './templates.js?v=2.14.0';
 import { STUDIO, fillStudioMark } from './ui.js?v=2.14.0';
 import { openHelp } from './help.js?v=2.14.0';
-import { setupUpdates, openUpdates } from './updates.js?v=2.14.0';
+import { setupUpdates, openUpdates, fillAbout } from './updates.js?v=2.14.0';
 
 const $ = (id) => document.getElementById(id);
 let editor = null;
@@ -32,6 +32,7 @@ function setupAbout() {
   $('verText').textContent = APP_VERSION;
   $('yearText').textContent = String(new Date().getFullYear());
   $('helpBtn').onclick = () => openHelp({ area: 1 });
+  fillAbout();
   $('aboutBtn').onclick = () => $('aboutDlg').showModal();
   $('updateBtn').onclick = () => { $('aboutDlg').close(); openUpdates({ check: true }); };
 }

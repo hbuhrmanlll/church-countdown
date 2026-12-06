@@ -10,6 +10,9 @@ const SKIP = 'jericho.updates.skip';      // a version you went back from: don't
 const HUSH = 'jericho.updates.hush';      // (this visit) pressed Not now on the bar
 const FIRST_KEEPABLE = '2.14.0';          // the first version that can be saved and gone back to
 const META = 'jericho-meta';
+// Ways to give, shown in About. Leave a handle empty to hide it.
+export const SUPPORT = { cashapp: '', venmo: '' };
+const SUPPORTED = 5;                      // older versions past this many newer ones may not be supported
 // Where "Tell us why you went back" sends (confirmed by Harry 2026-12-06). Change it here only.
 export const FEEDBACK_EMAIL = 'hb3games26@gmail.com';
 const SNAP = 'meta/snap/';
@@ -234,8 +237,11 @@ export function updatesBody() {
     if (!pinned) return h('p', { class: 'hint', text: 'Going back needs Jericho saved on this computer. Open Jericho in Chrome or Edge with internet once, then come back here.' });
     const others = kept.filter((x) => x.version !== APP_VERSION);
     const net = (st.live?.log || []).filter((x) => cmpV(x.version, FIRST_KEEPABLE) >= 0 && x.version !== APP_VERSION && !kept.some((k) => k.version === x.version));
+    const allKnown = [...new Set([...(st.live?.log || []), ...localNotes].map((x) => x.version))];
+    const tooOld = (v) => allKnown.filter((x) => cmpV(x, v) > 0).length >= SUPPORTED;
     const row = (version, note, from) => h('div', { class: 'upd-row' },
-      h('div', {}, h('b', { text: `Jericho ${version}` }), h('span', { class: 'hint', text: note })),
+      h('div', {}, h('b', { text: `Jericho ${version}` }), h('span', { class: 'hint', text: note }),
+        tooOld(version) ? h('span', { class: 'upd-old', text: 'OLDER: may not be supported' }) : null),
       h('button', { class: 'btn small', type: 'button', disabled: !!st.busy, text: cmpV(version, APP_VERSION) < 0 ? 'Go back to this' : 'Use this version', onclick: () => confirmSwitch(version, from) }));
     return h('div', {},
       h('p', { class: 'hint', text: 'If something in an update doesn’t work for you, go back to the version you had. Your songs, Schedules, and pictures stay. You can come forward again any time.' }),
@@ -245,7 +251,7 @@ export function updatesBody() {
       net.length
         ? h('div', { class: 'upd-list' }, h('p', { class: 'upd-label', text: 'From the internet' }), ...net.map((x) => row(x.version, x.title ? ` · ${x.title}` : '', 'online')))
         : (st.live ? null : h('button', { class: 'btn small ghost', type: 'button', text: 'Look for older versions online', onclick: () => check(true) })),
-      h('p', { class: 'hint', text: `Versions before ${FIRST_KEEPABLE} can’t be gone back to, because they don’t have this feature.` }),
+      h('p', { class: 'hint', text: `Versions before ${FIRST_KEEPABLE} can’t be gone back to, because they don’t have this feature. Versions more than about ${SUPPORTED} versions old may not be supported anymore: if something stops working there, the fix will be in a newer version.` }),
       h('div', { class: 'upd-feedback' },
         h('p', { class: 'hint', text: 'Went back to an older version? Tell us why, and what you didn’t like. It opens your email with the versions filled in. Nothing is sent until you press Send.' }),
         tellUs(store.get(SKIP))),
@@ -273,7 +279,8 @@ export function updatesBody() {
     h('li', { text: 'Before every update, Jericho copies your songs and settings. Pictures and videos are never touched.' }),
     h('li', { text: 'If you go back, things you made with a newer feature may not show in the older version. They come back when you update again.' }),
     h('li', { text: 'Clearing your browser’s data, or a computer that’s almost out of space, can remove the saved versions. Then Jericho opens the newest version from the internet. Save a backup file now and then.' }),
-    h('li', { text: 'A brand-new computer gets the newest version the first time it opens Jericho.' }));
+    h('li', { text: 'A brand-new computer gets the newest version the first time it opens Jericho. Older versions can be picked from Go back to an earlier version.' }),
+    h('li', { text: `Jericho is free and offered as is. Harry makes it in his spare time and does his best to answer questions and fix problems. Versions more than about ${SUPPORTED} versions old may not be supported anymore.` }));
 
   const confirmSwitch = async (version, from) => {
     const back = cmpV(version, APP_VERSION) < 0;
@@ -429,4 +436,23 @@ export function setupUpdates() {
     document.body.append(dlg);
     if (!document.querySelector('dialog[open]')) dlg.showModal();
   });
+}
+
+// About: the giving links, only for handles that are filled in.
+export function fillAbout() {
+  const links = [];
+  const clean = (x) => String(x || '').replace(/^[$@]/, '').replace(/[^\w.-]/g, '');
+  if (clean(SUPPORT.cashapp)) links.push(['Cash App ($' + clean(SUPPORT.cashapp) + ')', 'https://cash.app/$' + clean(SUPPORT.cashapp)]);
+  if (clean(SUPPORT.venmo)) links.push(['Venmo (@' + clean(SUPPORT.venmo) + ')', 'https://venmo.com/u/' + clean(SUPPORT.venmo)]);
+  const box = document.getElementById('donateLinks');
+  const line = document.getElementById('donateLine');
+  if (!box || !line) return;
+  box.replaceChildren();
+  links.forEach(([label, href], i) => {
+    if (i) box.append(' or ');
+    box.append(h('a', { href, target: '_blank', rel: 'noopener noreferrer', text: label }));
+  });
+  line.hidden = !links.length;
+  const mail = document.getElementById('feedbackMail');
+  if (mail) { mail.href = 'mailto:' + FEEDBACK_EMAIL + '?subject=' + encodeURIComponent('Jericho ' + APP_VERSION + ' feedback'); mail.textContent = FEEDBACK_EMAIL; }
 }
