@@ -10,6 +10,8 @@ const SKIP = 'jericho.updates.skip';      // a version you went back from: don't
 const HUSH = 'jericho.updates.hush';      // (this visit) pressed Not now on the bar
 const FIRST_KEEPABLE = '2.14.0';          // the first version that can be saved and gone back to
 const META = 'jericho-meta';
+// Where "Tell us why you went back" sends (confirmed by Harry 2026-12-06). Change it here only.
+export const FEEDBACK_EMAIL = 'hb3games26@gmail.com';
 const SNAP = 'meta/snap/';
 
 const okV = (v) => typeof v === 'string' && /^\d+\.\d+\.\d+$/.test(v);
@@ -100,6 +102,18 @@ function putBack(snap) {
   drop.forEach((k) => localStorage.removeItem(k));
   for (const [k, v] of Object.entries(snap.data || {})) if (isData(k) && typeof v === 'string') localStorage.setItem(k, v);
 }
+
+// Opens the person's own email app with a short note already started. Nothing is sent by Jericho.
+export function feedbackLink(left, now = APP_VERSION) {
+  const subject = `Jericho: why I went back from ${left || 'a newer version'} to ${now}`;
+  const body = [
+    'Why are you going back? What didn’t you like about the new version?', '', '', '',
+    '---', `Version I went back to: ${now}`, `Version I left: ${left || 'not sure'}`,
+    `Browser: ${navigator.userAgent.slice(0, 160)}`,
+  ].join('\n');
+  return `mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
+const tellUs = (left) => h('a', { class: 'btn small', href: feedbackLink(left), text: '✉ Tell us why you went back' });
 
 // ---------------------------------------------------------------- switching versions
 // from: 'live' = the website's newest version, 'online' = an older copy kept on GitHub, 'saved' = already on this computer.
@@ -232,6 +246,9 @@ export function updatesBody() {
         ? h('div', { class: 'upd-list' }, h('p', { class: 'upd-label', text: 'From the internet' }), ...net.map((x) => row(x.version, x.title ? ` · ${x.title}` : '', 'online')))
         : (st.live ? null : h('button', { class: 'btn small ghost', type: 'button', text: 'Look for older versions online', onclick: () => check(true) })),
       h('p', { class: 'hint', text: `Versions before ${FIRST_KEEPABLE} can’t be gone back to, because they don’t have this feature.` }),
+      h('div', { class: 'upd-feedback' },
+        h('p', { class: 'hint', text: 'Went back to an older version? Tell us why, and what you didn’t like. It opens your email with the versions filled in. Nothing is sent until you press Send.' }),
+        tellUs(store.get(SKIP))),
       snapsPart());
   };
 
@@ -378,7 +395,20 @@ export function setupUpdates() {
     setTimeout(() => whenReady(fn), 400);
   };
   if (cmpV(APP_VERSION, seen) < 0) {
-    whenReady(() => window.dispatchEvent(new CustomEvent('kairos:toast', { detail: { text: `You’re back on Jericho ${APP_VERSION}. Version ${switched || seen} is still saved in Settings → Updates.` } })));
+    const left = switched || seen;
+    whenReady(() => {
+      const dlg = h('dialog', { class: 'dlg upd-confirm', 'aria-label': 'You went back' },
+        h('div', { class: 'dlg-body' },
+          h('h2', { text: `You’re back on Jericho ${APP_VERSION}` }),
+          h('p', { text: `Version ${left} is still saved in Settings → Updates, so you can come forward any time.` }),
+          h('p', { class: 'hint', text: 'Would you tell us why you went back, and what you didn’t like? It opens your email with the versions filled in. It’s optional.' }),
+          h('div', { class: 'dlg-actions' },
+            h('button', { class: 'btn ghost', type: 'button', text: 'No thanks', onclick: () => dlg.close() }),
+            h('a', { class: 'btn primary', href: feedbackLink(left), text: '✉ Tell us why you went back', onclick: () => setTimeout(() => dlg.close(), 100) }))));
+      dlg.addEventListener('close', () => dlg.remove());
+      document.body.append(dlg);
+      if (!document.querySelector('dialog[open]')) dlg.showModal();
+    });
     return;
   }
   whenReady(async () => {

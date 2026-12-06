@@ -51,7 +51,11 @@ export const TOPICS = [
       '• Older versions can also come from the internet, if they’re not saved here.',
       'Press Go back to this. Your songs, Schedules, and pictures stay. Jericho won’t remind you about the version you left, but it will tell you when a newer one is out.',
       'Before every update or go back, Jericho copies your songs and settings. If something got mixed up, open Copies of my songs and settings and press Bring back. Anything changed after that copy is lost, so save a backup file first if you’re not sure.',
-      'You can go back as far as version 2.14.0, the first version with this feature.'] },
+      'You can go back as far as version 2.14.0, the first version with this feature.',
+      'After you go back, Jericho asks if you’d tell us why you went back and what you didn’t like. Press Tell us why you went back and your email opens with the versions filled in. Write a few words and press Send. It’s optional, and nothing is sent unless you send it. The same button is under Go back to an earlier version.'] },
+  { a: 0, t: 'Tell us why you went back, or send an idea', k: 'feedback email contact report bug problem suggestion harry went back',
+    x: ['Settings → Updates → Go back to an earlier version has a Tell us why you went back button. It opens your own email app with a note already started.',
+      'If no email app opens, send an email yourself to hb3games26@gmail.com and say which Jericho version you have (Settings → Updates shows it).'] },
   { a: 0, t: 'See what changed in each version', k: 'changelog release notes history whats new log changes',
     x: ['Settings → Updates → What changed in each version lists every version, newest first. Click one to open it. The one you have says YOU HAVE THIS.'] },
 

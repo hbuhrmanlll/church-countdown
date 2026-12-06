@@ -4,7 +4,8 @@
       "Jericho never updates by itself anymore. When a new version is out, you see what's changing first, then press Update now when you're ready.",
       "New Settings → Updates: check for updates yourself, turn the update reminder off, and read what changed in every version.",
       "Go back to an earlier version if something in an update doesn't work for you. Your songs, Schedules, and pictures stay.",
-      "Jericho saves a copy of your songs and settings before every update, so you can bring them back if you need to."
+      "Jericho saves a copy of your songs and settings before every update, so you can bring them back if you need to.",
+      "After going back, you can email us why you went back and what you didn't like, with the versions already filled in."
     ] },
   { "version": "2.13.2", "date": "2026-12-05", "title": "One click starts the projector",
     "notes": ["Click the projector window one time and it goes full screen. After that, videos play with sound from Jericho, so you never touch the projector during the service.", "Esc leaves full screen."] },

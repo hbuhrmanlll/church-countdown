@@ -1191,3 +1191,6 @@ details.how-more > .group { padding: 0 16px 8px; border: 0; margin: 0; }
 .upd-dlg { width: min(560px, calc(100vw - 32px)); }
 .upd-dlg .dlg-body { gap: 12px; }
 .upd-dlg .upd-entry { margin: 4px 0; }
+.upd-feedback { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 6px; }
+.upd-feedback .hint { margin: 4px 0 8px; }
+a.btn { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
