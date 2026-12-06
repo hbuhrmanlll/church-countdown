@@ -1,4 +1,9 @@
 [
+  { "version": "2.15.0", "date": "2026-12-06", "title": "Close Jericho, close everything",
+    "notes": [
+      "When you close Jericho, the projector, stage screen, and livestream windows close too. No more closing each one.",
+      "They wait a few seconds first, so pressing Update now or refreshing never closes the projector in the middle of a service."
+    ] },
   { "version": "2.14.1", "date": "2026-12-06", "title": "Pick a slide before it goes on stage",
     "notes": [
       "One click on a slide in Pre-stage now just picks it. Nothing changes on the projector, and it shows as Up next.",
