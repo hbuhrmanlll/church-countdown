@@ -1,4 +1,10 @@
 [
+  { "version": "2.15.2", "date": "2026-12-06", "title": "YouTube videos start by themselves",
+    "notes": [
+      "A YouTube video now always starts by itself when it goes on stage, with Next, Start this item, or a double-click.",
+      "If nobody has clicked the projector window yet, the browser won't allow sound, so the video starts with no sound and a small Click for sound button shows. One click and every video after that has sound.",
+      "The YouTube key steps now point out the API restriction step (pick YouTube Data API v3)."
+    ] },
   { "version": "2.15.1", "date": "2026-12-06", "title": "Selecting a slide keeps your order",
     "notes": [
       "One click on a slide in Pre-stage now only selects it, so you can look at it or fix a typo. Up next stays the same, and Next keeps going in order.",
